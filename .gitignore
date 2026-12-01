@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+.artifacts/
+.local/
+*.appid
+.*.pending
+*.senha
+operador.env
+service.env
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

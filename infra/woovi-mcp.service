@@ -1,0 +1,37 @@
+[Unit]
+Description=Servidor MCP do sandbox Woovi
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=woovi-mcp
+Group=woovi-mcp
+WorkingDirectory=/opt/woovi-mcp/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/woovi-mcp/service.env
+EnvironmentFile=-/etc/woovi-mcp/operador.env
+StateDirectory=woovi-mcp
+StateDirectoryMode=0700
+ExecStart=/usr/bin/node /opt/woovi-mcp/current/dist/index.js --http
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

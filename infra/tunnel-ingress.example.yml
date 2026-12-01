@@ -1,0 +1,5 @@
+# Inserir esta entrada sob ingress, antes de regras genéricas e do catch-all.
+- hostname: pix-mcp.example.com
+  service: http://127.0.0.1:3931
+  originRequest:
+    httpHostHeader: pix-mcp.example.com

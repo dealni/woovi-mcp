@@ -1,0 +1,16 @@
+{
+  "name": "woovi-sandbox",
+  "owner": {
+    "name": "Projeto woovi-sandbox-mcp"
+  },
+  "plugins": [
+    {
+      "name": "woovi",
+      "source": "./plugins/woovi",
+      "description": "Consulte e opere o sandbox Pix da Woovi."
+    }
+  ],
+  "metadata": {
+    "description": "Conector local para o sandbox Pix da Woovi."
+  }
+}

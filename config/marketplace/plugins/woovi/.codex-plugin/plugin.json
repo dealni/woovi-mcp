@@ -1,0 +1,13 @@
+{
+  "name": "woovi",
+  "version": "1.0.0",
+  "description": "Acesse cobranças, clientes, transações, saldo e estornos no sandbox da Woovi.",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Woovi Sandbox",
+    "shortDescription": "Operações Pix no sandbox Woovi",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": ["Consulte o saldo no sandbox da Woovi."]
+  }
+}

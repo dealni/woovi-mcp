@@ -1,0 +1,8 @@
+{
+  "name": "woovi",
+  "version": "1.0.0",
+  "description": "Acesse cobranças, clientes, transações, saldo e estornos no sandbox da Woovi.",
+  "author": {
+    "name": "Projeto woovi-sandbox-mcp"
+  }
+}

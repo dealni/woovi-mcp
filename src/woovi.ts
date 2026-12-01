@@ -1,0 +1,291 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { parseInput, type ToolName } from "./schemas.js";
+
+export const SANDBOX_URL = "https://api.woovi-sandbox.com";
+type Fields = Record<string, unknown>;
+
+export class WooviError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string,
+    public readonly status?: number,
+    public readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = "WooviError";
+  }
+}
+
+interface ClientOptions {
+  appId: string;
+  baseUrl?: string;
+  fetch?: typeof globalThis.fetch;
+  timeoutMs?: number;
+  log?: (entry: { event: "woovi.request"; tool: ToolName; attempt: number; status?: number }) => void;
+}
+
+interface RequestSpec {
+  path: string;
+  body?: Fields;
+  query?: Fields;
+}
+
+function requestFor(tool: ToolName, input: Fields): RequestSpec {
+  const id = (value: unknown) => encodeURIComponent(String(value));
+  switch (tool) {
+    case "create_charge": return { path: "charge", body: input };
+    case "get_charge": return { path: "charge/" + id(input.correlationID) };
+    case "list_charges": return { path: "charge", query: input };
+    case "create_customer": return { path: "customer", body: input };
+    case "get_customer": return { path: "customer/" + id(input.id) };
+    case "list_customers": return { path: "customer", query: { skip: input.skip, limit: input.limit } };
+    case "get_transactions": return { path: "transaction", query: input };
+    case "get_balance": return { path: "account", query: { skip: 0, limit: 100 } };
+    case "create_refund": {
+      const { chargeCorrelationID, ...body } = input;
+      return { path: "charge/" + id(chargeCorrelationID) + "/refund", body };
+    }
+    case "get_refund": return { path: input.chargeCorrelationID
+      ? "charge/" + id(input.chargeCorrelationID) + "/refund"
+      : "refund/" + id(input.id) };
+  }
+}
+
+function invalidResponse(): WooviError {
+  return new WooviError("Resposta inesperada do sandbox da Woovi. Consulte o estado da operação antes de prosseguir.", "INVALID_RESPONSE");
+}
+
+function object(value: unknown): Fields {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalidResponse();
+  return value as Fields;
+}
+
+function isObject(value: unknown): value is Fields {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+// A seleção de campos evita enviar metadados livres, endereços, credenciais e dados bancários ao assistente.
+function scalars(raw: Fields, names: string[]): Fields {
+  const result: Fields = {};
+  for (const key of names) {
+    const value = raw[key];
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") result[key] = value;
+  }
+  return result;
+}
+
+function masked(value: unknown): string | undefined {
+  if (typeof value !== "string" && typeof value !== "number") return undefined;
+  const digits = String(value).replace(/\D/g, "");
+  return digits.length > 4 ? "***" + digits.slice(-4) : "***";
+}
+
+function customer(raw: Fields): Fields {
+  const out = scalars(raw, ["name", "correlationID", "id"]);
+  const taxID = masked(isObject(raw.taxID) ? raw.taxID.taxID : raw.taxID);
+  if (taxID) out.taxID = taxID;
+  const phone = masked(raw.phone);
+  if (phone) out.phone = phone;
+  if (typeof raw.email === "string" && raw.email.includes("@")) out.email = "***@" + raw.email.split("@").pop();
+  return out;
+}
+
+function charge(raw: Fields): Fields {
+  const out = scalars(raw, ["id", "correlationID", "status", "value", "fee", "paidAt", "expiresDate", "dueDate",
+    "createdAt", "updatedAt", "transactionID", "paymentLinkUrl", "brCode", "qrCodeImage"]);
+  if (isObject(raw.customer)) out.customer = customer(raw.customer);
+  return out;
+}
+
+function transaction(raw: Fields): Fields {
+  const out = scalars(raw, ["id", "correlationID", "transactionID", "endToEndId", "value", "type", "status", "time", "createdAt"]);
+  if (isObject(raw.charge)) out.charge = charge(raw.charge);
+  if (isObject(raw.customer)) out.customer = customer(raw.customer);
+  if (isObject(raw.payer)) out.payer = customer(raw.payer);
+  return out;
+}
+
+function refund(raw: Fields): Fields {
+  return { status: "UNKNOWN", ...scalars(raw, ["id", "correlationID", "transactionID", "endToEndId", "value", "status", "time", "createdAt", "refundId", "returnIdentification"]) };
+}
+
+function list(raw: Fields, key: string, map: (item: Fields) => Fields, search?: string): Fields {
+  const items = raw[key];
+  // O exemplo do Redoc representa um único cliente como customers.customer.
+  const records = (Array.isArray(items) ? items : [items]).map(item => {
+    const value = object(item);
+    return key === "customers" && isObject(value.customer) ? value.customer : value;
+  });
+  const needle = search?.toLocaleLowerCase("pt-BR");
+  const matches = needle ? records.filter(item => [item.name, item.email, item.correlationID]
+    .some(field => typeof field === "string" && field.toLocaleLowerCase("pt-BR").includes(needle))) : records;
+  const page = object(raw.pageInfo);
+  if (typeof page.hasNextPage !== "boolean" || !Number.isSafeInteger(page.skip) || !Number.isSafeInteger(page.limit) ||
+      Number(page.limit) < 1 || Number(page.skip) < 0) throw invalidResponse();
+  return { [key]: matches.map(map), pageInfo: scalars(page, ["skip", "limit", "hasNextPage", "hasPreviousPage", "totalCount"]) };
+}
+
+function paymentReceipt(raw: unknown, input: Fields): Fields {
+  if (!isObject(raw) || raw.correlationID !== input.correlationID || raw.value !== input.value ||
+      typeof raw.status !== "string" || !raw.status) throw uncertainWrite();
+  return raw;
+}
+
+function project(tool: ToolName, raw: Fields, input: Fields): Fields {
+  switch (tool) {
+    case "create_charge": return { charge: charge(paymentReceipt(raw.charge, input)) };
+    case "get_charge": return { charge: charge(object(raw.charge)) };
+    case "list_charges": return list(raw, "charges", charge);
+    case "create_customer": {
+      const created = raw.customer;
+      if (!isObject(created) || typeof created.name !== "string" || !created.name) throw uncertainWrite();
+      const document = isObject(created.taxID) ? created.taxID.taxID : created.taxID;
+      const sameDocument = typeof document === "string" && document.replace(/\D/g, "") === input.taxID;
+      const sameId = input.correlationID !== undefined && created.correlationID === input.correlationID;
+      const sameEmail = typeof created.email === "string" && typeof input.email === "string" &&
+        created.email.toLowerCase() === input.email.toLowerCase();
+      const samePhone = typeof created.phone === "string" && typeof input.phone === "string" &&
+        created.phone.replace(/\D/g, "") === input.phone.replace(/\D/g, "");
+      if (!sameDocument && !sameId && !sameEmail && !samePhone) throw uncertainWrite();
+      return { customer: customer(created) };
+    }
+    case "get_customer": return { customer: customer(object(raw.customer)) };
+    case "list_customers": return list(raw, "customers", customer, input.search as string | undefined);
+    case "get_transactions": return list(raw, "transactions", transaction);
+    case "create_refund": return { refund: refund(paymentReceipt(raw.refund, input)) };
+    case "get_refund": {
+      if (!input.chargeCorrelationID) return { refund: refund(object(raw.pixTransactionRefund ?? raw.refund)) };
+      if (!Array.isArray(raw.refunds)) throw invalidResponse();
+      const match = raw.refunds.map(object).find(item =>
+        item.correlationID === input.id || item.refundId === input.id || item.id === input.id);
+      if (!match) throw new WooviError("Estorno não encontrado na cobrança informada.", "NOT_FOUND", 404);
+      return { refund: refund(match) };
+    }
+    default: throw invalidResponse();
+  }
+}
+
+function retryDelay(value: string | null): number | undefined {
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const stamp = Date.parse(value);
+  return Number.isFinite(stamp) ? Math.max(0, stamp - Date.now()) : undefined;
+}
+
+const transient = new Set([429, 502, 503, 504]);
+
+function httpError(status: number, wait: number | undefined, write: boolean): WooviError {
+  if (status === 429) {
+    const seconds = wait === undefined ? undefined : Math.ceil(wait / 1000);
+    const when = seconds === undefined ? "Aguarde antes de tentar novamente." : "Aguarde " + seconds + " s.";
+    return new WooviError("Limite de requisições da Woovi. " + when, "RATE_LIMITED", status, seconds);
+  }
+  if (status === 401 || status === 403) return new WooviError("Verifique o AppID de sandbox e os escopos da aplicação.", "ACCESS_DENIED", status);
+  if (status === 404) return new WooviError("Registro ausente na conta de sandbox. Confira o identificador.", "NOT_FOUND", status);
+  if (status === 409) return new WooviError("Conflito na Woovi. Consulte o identificador original antes de repetir.", "CONFLICT", status);
+  if (status >= 500 && write) return uncertainWrite();
+  if (status >= 500) return new WooviError("Sandbox da Woovi indisponível. Tente a consulta mais tarde.", "UNAVAILABLE", status);
+  return new WooviError("A Woovi recusou a operação (HTTP " + status + "). Confira os campos e o estado do registro.", "UPSTREAM_REJECTED", status);
+}
+
+function uncertainWrite(): WooviError {
+  return new WooviError("A gravação ficou sem confirmação. Consulte a cobrança, o cliente ou o estorno pelo identificador original antes de repetir.", "WRITE_UNCONFIRMED");
+}
+
+export function validateSandboxUrl(baseUrl?: string): void {
+  const base = (baseUrl ?? SANDBOX_URL).replace(/\/$/, "");
+  if (base !== SANDBOX_URL && base !== SANDBOX_URL + "/api/v1") {
+    throw new WooviError("WOOVI_BASE_URL deve apontar para o sandbox oficial da Woovi.", "INVALID_CONFIG");
+  }
+}
+
+/** Cliente independente de transporte MCP. Valores monetários são centavos de BRL. */
+export class WooviClient {
+  readonly #appId: string;
+  readonly #fetch: typeof globalThis.fetch;
+  readonly #timeout: number;
+  readonly #log: ClientOptions["log"];
+
+  constructor(options: ClientOptions) {
+    validateSandboxUrl(options.baseUrl);
+    if (!options.appId || !/^[!-~]+$/.test(options.appId)) throw new WooviError("Configure um AppID de sandbox válido.", "INVALID_CONFIG");
+    this.#appId = options.appId;
+    this.#fetch = options.fetch ?? globalThis.fetch;
+    this.#timeout = options.timeoutMs ?? 10_000;
+    this.#log = options.log;
+  }
+
+  async call(name: ToolName, rawInput: Record<string, unknown>): Promise<Fields> {
+    const input = parseInput(name, rawInput);
+    const spec = requestFor(name, input);
+    const result = name === "get_balance" ? await this.#balance(spec) :
+      project(name, await this.#request(name, spec), input);
+    // A Woovi também pode ecoar o AppID em um campo de texto permitido.
+    return JSON.parse(JSON.stringify(result, (_key: string, value: unknown) =>
+      typeof value === "string" ? value.replaceAll(this.#appId, "[redigido]") : value)) as Fields;
+  }
+
+  async #balance(spec: RequestSpec): Promise<Fields> {
+    let skip = 0;
+    // Limita o trabalho quando a API anuncia páginas indefinidamente.
+    for (let page = 0; page < 20; page++) {
+      const raw = await this.#request("get_balance", { ...spec, query: { skip, limit: 100 } });
+      if (!Array.isArray(raw.accounts)) throw invalidResponse();
+      const account = raw.accounts.map(object).find(item => item.isDefault === true);
+      if (account) {
+        const balance = object(account.balance);
+        if (!["total", "blocked", "available"].every(key => Number.isSafeInteger(balance[key]))) throw invalidResponse();
+        return { ...scalars(account, ["accountId"]), balance: scalars(balance, ["total", "blocked", "available"]), currency: "BRL" };
+      }
+      const info = object(raw.pageInfo);
+      if (info.hasNextPage === false) break;
+      if (info.skip !== skip || info.hasNextPage !== true || !Number.isSafeInteger(info.limit) || Number(info.limit) < 1) throw invalidResponse();
+      skip += Number(info.limit);
+    }
+    throw new WooviError("Conta padrão não localizada nas páginas consultadas. Confira as contas e permissões do AppID.", "DEFAULT_ACCOUNT_NOT_FOUND");
+  }
+
+  async #request(name: ToolName, spec: RequestSpec): Promise<Fields> {
+    const url = new URL("/api/v1/" + spec.path, SANDBOX_URL);
+    for (const [key, value] of Object.entries(spec.query ?? {})) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+    const write = spec.body !== undefined;
+    for (let attempt = 1; ; attempt++) {
+      const signal = AbortSignal.timeout(this.#timeout);
+      try {
+        const response = await this.#fetch(url, {
+          method: write ? "POST" : "GET", signal, redirect: "manual",
+          headers: { Authorization: this.#appId, Accept: "application/json", ...(write && { "Content-Type": "application/json" }) },
+          ...(write && { body: JSON.stringify(spec.body) }),
+        });
+        this.#log?.({ event: "woovi.request", tool: name, attempt, status: response.status });
+        if (!response.ok) {
+          await response.body?.cancel();
+          const wait = retryDelay(response.headers.get("retry-after"));
+          if (!write && attempt === 1 && transient.has(response.status) && (wait ?? 0) <= 2_000) {
+            await delay(wait ?? 250);
+            continue;
+          }
+          throw httpError(response.status, wait, write);
+        }
+        let data: unknown;
+        try {
+          data = await response.json();
+        } catch (error) {
+          if (signal.aborted) throw error;
+          throw write ? uncertainWrite() : invalidResponse();
+        }
+        if (write && !isObject(data)) throw uncertainWrite();
+        return object(data);
+      } catch (error) {
+        if (error instanceof WooviError) throw error;
+        this.#log?.({ event: "woovi.request", tool: name, attempt });
+        if (write) throw uncertainWrite();
+        if (attempt === 1) { await delay(250); continue; }
+        throw new WooviError(signal.aborted ? "A consulta ao sandbox excedeu o tempo limite." : "Falha de conexão com o sandbox. Tente mais tarde.",
+          signal.aborted ? "TIMEOUT" : "NETWORK_ERROR");
+      }
+    }
+  }
+}

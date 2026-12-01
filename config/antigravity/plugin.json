@@ -1,0 +1,8 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "woovi",
+  "displayName": "Woovi Sandbox",
+  "version": "1.0.0",
+  "description": "Acesse cobranças, clientes, transações, saldo e estornos no sandbox da Woovi.",
+  "suggestedPrompts": ["Consulte o saldo no sandbox da Woovi."]
+}

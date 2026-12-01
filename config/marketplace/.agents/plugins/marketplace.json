@@ -1,0 +1,12 @@
+{
+  "name": "woovi-sandbox",
+  "interface": { "displayName": "Woovi Sandbox" },
+  "plugins": [
+    {
+      "name": "woovi",
+      "source": { "source": "local", "path": "./plugins/woovi" },
+      "policy": { "installation": "AVAILABLE" },
+      "category": "Developer Tools"
+    }
+  ]
+}
