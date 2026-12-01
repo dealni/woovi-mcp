@@ -95,8 +95,7 @@ function privateToOwner(stat: Stats): boolean {
   return !process.getuid || (stat.uid === process.getuid() && (stat.mode & 0o077) === 0);
 }
 
-function readAppId(directory: string, name: string): string {
-  const filename = join(directory, name);
+export function readAppId(filename: string): string {
   if (!lstatSync(filename).isFile()) throw new AccountsConfigError('Cada arquivo .appid deve ser um arquivo regular privado.');
   const fd = openSync(filename, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
@@ -123,7 +122,7 @@ function credentialsFromDirectory(directory: string): Record<string, string> {
     }
     const files = readdirSync(directory).filter(name => name.endsWith('.appid'));
     if (files.length < 1 || files.length > 100) throw new AccountsConfigError('WOOVI_ACCOUNTS_DIR deve ter entre 1 e 100 arquivos .appid.');
-    return Object.fromEntries(files.map(name => [name.slice(0, -'.appid'.length), readAppId(directory, name)]));
+    return Object.fromEntries(files.map(name => [name.slice(0, -'.appid'.length), readAppId(join(directory, name))]));
   } catch (error) {
     if (error instanceof AccountsConfigError) throw error;
     throw new AccountsConfigError('Não foi possível ler WOOVI_ACCOUNTS_DIR com as permissões do processo.');

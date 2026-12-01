@@ -7,7 +7,7 @@ import { registerEventTool } from './webhooks.js';
 import { catalog } from './catalog.js';
 import { registerResources } from './resources.js';
 import { accountParameter, identifier, schemas, type ToolName } from './schemas.js';
-import { WooviError, type WooviClient } from './woovi.js';
+import { productionReadTools, WooviError, type WooviClient } from './woovi.js';
 
 const outputSchema = z.object({ data: z.record(z.string(), z.unknown()) });
 const expectedPayments = z.array(z.strictObject({
@@ -77,16 +77,12 @@ function registerPrompts(server: McpServer, accounts: Accounts) {
   });
 }
 
-export function createServer(source: Accounts | Pick<WooviClient, 'call'>): McpServer {
-  const accounts = source instanceof Accounts ? source : Accounts.fromClient(source);
-  const server = new McpServer({ name: 'woovi-sandbox-mcp', version: '1.0.0' }, {
-    instructions: 'Gerencie cobranças Pix, clientes, reembolsos e conciliação no sandbox da Woovi. Os valores estão em centavos de real. Mantenha o mesmo alias de conta ao relacionar cobranças e transações pelos identificadores retornados.',
-  });
-  for (const name of Object.keys(catalog) as ToolName[]) {
+function registerApiTools(server: McpServer, accounts: Accounts, tools: readonly ToolName[], production = false) {
+  for (const name of tools) {
     const isRead = !name.startsWith('create_');
     server.registerTool(name, {
-      description: catalog[name].description,
-      inputSchema: schemas[name].safeExtend({ account: accountParameter }),
+      description: production && name === 'get_balance' ? 'Consulta o saldo atual da conta de produção em centavos de real.' : catalog[name].description,
+      inputSchema: production ? schemas[name] : schemas[name].safeExtend({ account: accountParameter }),
       outputSchema,
       annotations: {
         readOnlyHint: isRead, destructiveHint: name === 'create_refund',
@@ -101,11 +97,27 @@ export function createServer(source: Accounts | Pick<WooviClient, 'call'>): McpS
       } catch (error) {
         const failure = error instanceof WooviError
           ? { code: error.code, message: error.message, retryAfterSeconds: error.retryAfterSeconds }
-          : { code: 'UNEXPECTED_ERROR', message: 'Falha ao consultar o sandbox. Confira a configuração e os registros do servidor.' };
+          : { code: 'UNEXPECTED_ERROR', message: 'Falha ao consultar a Woovi. Confira a configuração e os registros do servidor.' };
         return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: failure }) }] };
       }
     });
   }
+}
+
+export function createProductionReadServer(client: WooviClient): McpServer {
+  const server = new McpServer({ name: 'woovi-producao-leitura', version: '1.0.0' }, {
+    instructions: 'Consulte saldo, cobranças e transações da conta de produção. Os valores estão em centavos de real.',
+  });
+  registerApiTools(server, new Accounts(new Map([['default', client]]), 'default', 0), productionReadTools, true);
+  return server;
+}
+
+export function createServer(source: Accounts | Pick<WooviClient, 'call'>): McpServer {
+  const accounts = source instanceof Accounts ? source : Accounts.fromClient(source);
+  const server = new McpServer({ name: 'woovi-sandbox-mcp', version: '1.0.0' }, {
+    instructions: 'Gerencie cobranças Pix, clientes, reembolsos e conciliação no sandbox da Woovi. Os valores estão em centavos de real. Mantenha o mesmo alias de conta ao relacionar cobranças e transações pelos identificadores retornados.',
+  });
+  registerApiTools(server, accounts, Object.keys(catalog) as ToolName[]);
   server.registerTool('list_accounts', {
     description: 'Lista os aliases das contas de sandbox configuradas e indica qual recebe as chamadas sem account.',
     inputSchema: z.strictObject({}), outputSchema,

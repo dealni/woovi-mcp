@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseInput, type ToolName } from "./schemas.js";
 
 export const SANDBOX_URL = "https://api.woovi-sandbox.com";
+export const productionReadTools = ["get_balance", "get_charge", "list_charges", "get_transactions"] as const satisfies readonly ToolName[];
 type Fields = Record<string, unknown>;
 
 export class WooviError extends Error {
@@ -19,6 +20,7 @@ export class WooviError extends Error {
 interface ClientOptions {
   appId: string;
   baseUrl?: string;
+  productionReadOnly?: boolean;
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
   log?: (entry: { event: "woovi.request"; tool: ToolName; attempt: number; status?: number }) => void;
@@ -52,7 +54,7 @@ function requestFor(tool: ToolName, input: Fields): RequestSpec {
 }
 
 function invalidResponse(): WooviError {
-  return new WooviError("Resposta inesperada do sandbox da Woovi. Consulte o estado da operação antes de prosseguir.", "INVALID_RESPONSE");
+  return new WooviError("Resposta inesperada da Woovi. Consulte o estado da operação antes de prosseguir.", "INVALID_RESPONSE");
 }
 
 function object(value: unknown): Fields {
@@ -220,11 +222,11 @@ function httpError(status: number, wait: number | undefined, write: boolean): Wo
     const when = seconds === undefined ? "Aguarde antes de tentar novamente." : "Aguarde " + seconds + " s.";
     return new WooviError("Limite de requisições da Woovi. " + when, "RATE_LIMITED", status, seconds);
   }
-  if (status === 401 || status === 403) return new WooviError("Verifique o AppID de sandbox e os escopos da aplicação.", "ACCESS_DENIED", status);
-  if (status === 404) return new WooviError("Registro ausente na conta de sandbox. Confira o identificador.", "NOT_FOUND", status);
+  if (status === 401 || status === 403) return new WooviError("Verifique o AppID e os escopos da aplicação.", "ACCESS_DENIED", status);
+  if (status === 404) return new WooviError("Registro ausente na conta consultada. Confira o identificador.", "NOT_FOUND", status);
   if (status === 409) return new WooviError("Conflito na Woovi. Consulte o identificador original antes de repetir.", "CONFLICT", status);
   if ((status === 408 || status >= 500) && write) return uncertainWrite();
-  if (status >= 500) return new WooviError("Sandbox da Woovi indisponível. Tente a consulta mais tarde.", "UNAVAILABLE", status);
+  if (status >= 500) return new WooviError("API da Woovi indisponível. Tente a consulta mais tarde.", "UNAVAILABLE", status);
   return new WooviError("A Woovi recusou a operação (HTTP " + status + "). Confira os campos e o estado do registro.", "UPSTREAM_REJECTED", status);
 }
 
@@ -242,13 +244,16 @@ export function validateSandboxUrl(baseUrl?: string): void {
 /** Cliente independente de transporte MCP. Valores monetários são centavos de BRL. */
 export class WooviClient {
   readonly #appId: string;
+  readonly #origin: string;
   readonly #fetch: typeof globalThis.fetch;
   readonly #timeout: number;
   readonly #log: ClientOptions["log"];
 
   constructor(options: ClientOptions) {
     validateSandboxUrl(options.baseUrl);
-    if (!options.appId || !/^[!-~]+$/.test(options.appId)) throw new WooviError("Configure um AppID de sandbox válido.", "INVALID_CONFIG");
+    this.#origin = options.productionReadOnly ? "https://api.woovi.com" : SANDBOX_URL;
+    if (options.productionReadOnly && options.baseUrl !== undefined) throw new WooviError("Use a origem fixa de produção.", "INVALID_CONFIG");
+    if (!options.appId || !/^[!-~]+$/.test(options.appId)) throw new WooviError("Configure um AppID válido.", "INVALID_CONFIG");
     this.#appId = options.appId;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#timeout = options.timeoutMs ?? 10_000;
@@ -256,6 +261,9 @@ export class WooviClient {
   }
 
   async call(name: ToolName, rawInput: Record<string, unknown>): Promise<Fields> {
+    if (this.#origin !== SANDBOX_URL && !productionReadTools.some(tool => tool === name)) {
+      throw new WooviError("Esta conexão de produção permite apenas consultar saldo, cobranças e transações.", "READ_ONLY");
+    }
     const input = parseInput(name, rawInput);
     const spec = requestFor(name, input);
     const result = name === "get_balance" ? await this.#balance(spec) :
@@ -286,7 +294,7 @@ export class WooviClient {
   }
 
   async #request(name: ToolName, spec: RequestSpec): Promise<Fields> {
-    const url = new URL("/api/v1/" + spec.path, SANDBOX_URL);
+    const url = new URL("/api/v1/" + spec.path, this.#origin);
     for (const [key, value] of Object.entries(spec.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
@@ -323,7 +331,7 @@ export class WooviClient {
         this.#log?.({ event: "woovi.request", tool: name, attempt });
         if (write) throw uncertainWrite();
         if (attempt === 1) { await delay(250); continue; }
-        throw new WooviError(signal.aborted ? "A consulta ao sandbox excedeu o tempo limite." : "Falha de conexão com o sandbox. Tente mais tarde.",
+        throw new WooviError(signal.aborted ? "A consulta à Woovi excedeu o tempo limite." : "Falha de conexão com a Woovi. Tente mais tarde.",
           signal.aborted ? "TIMEOUT" : "NETWORK_ERROR");
       }
     }

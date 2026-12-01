@@ -25,3 +25,7 @@ Para ativar a conta, configure o AppID de sandbox por uma das modalidades deste 
 ## Contas autorizadas por WooviApps
 
 A terceira opção é `WOOVI_ACCOUNTS_DIR`, um caminho absoluto para um diretório privado da conta de serviço. Cada arquivo `<alias>.appid` contém o AppID da autorização correspondente em uma linha. No Linux, o processo exige que o próprio usuário seja o dono do diretório e dos arquivos, sem permissões de grupo nem de outros usuários. Use modo `0700` no diretório e `0600` nos arquivos. O carregador aceita até 100 arquivos de até 16 KiB e recusa links simbólicos para arquivos de credencial. Quando houver dois ou mais aliases, defina também `WOOVI_DEFAULT_ACCOUNT`.
+
+## Consultar uma conta de produção no Mac
+
+Crie na Woovi uma aplicação da empresa com acesso de leitura a contas, cobranças e transações. Salve o AppID em um arquivo privado do seu usuário (modo 0600), fora do repositório. Abra uma conexão MCP local por stdio com `node dist/index.js --producao-leitura /caminho/privado/empresa.appid`. Esse processo consulta a API de produção pelas ferramentas `get_balance`, `get_charge`, `list_charges` e `get_transactions`. O serviço HTTP do desafio continua no sandbox.

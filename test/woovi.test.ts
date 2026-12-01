@@ -231,3 +231,18 @@ test("a página devolvida deve corresponder à solicitada e não pode conter fal
       ["INVALID_RESPONSE", "INCOMPLETE_PAGE"].includes(err.code) && !err.message.includes(appId));
   }
 });
+
+test("produção expõe somente as consultas autorizadas e usa HTTPS na origem fixa", async () => {
+  let calls = 0;
+  const client = new WooviClient({ appId, productionReadOnly: true, fetch: async (url, init) => {
+    assert.equal(String(url), "https://api.woovi.com/api/v1/charge/pedido%2F1");
+    assert.equal(init?.method, "GET");
+    calls++;
+    return Response.json({ charge: pix });
+  } });
+  await client.call("get_charge", { correlationID: "pedido/1" });
+  for (const name of ["create_charge", "create_refund", "create_customer", "list_customers", "get_refund"] as const) {
+    await assert.rejects(client.call(name, {}), error => error instanceof WooviError && error.code === "READ_ONLY");
+  }
+  assert.equal(calls, 1);
+});

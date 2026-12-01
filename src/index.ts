@@ -1,15 +1,22 @@
 import { existsSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { HttpConfigError, startHttp } from './http.js';
-import { createServer } from './server.js';
-import { AccountsConfigError, loadAccounts } from './accounts.js';
-import { WooviError } from './woovi.js';
+import { createProductionReadServer, createServer } from './server.js';
+import { AccountsConfigError, loadAccounts, readAppId } from './accounts.js';
+import { WooviClient, WooviError } from './woovi.js';
 
 class StartupError extends Error {}
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
+  if (args[0] === '--producao-leitura') {
+    if (args.length !== 2 || !isAbsolute(args[1])) throw new StartupError('Informe o caminho absoluto do arquivo privado de AppID de produção.');
+    const client = new WooviClient({ appId: readAppId(args[1]), productionReadOnly: true });
+    await createProductionReadServer(client).connect(new StdioServerTransport());
+    return;
+  }
   if (args.length > 1 || (args.length === 1 && args[0] !== '--http')) {
     throw new StartupError('Use node dist/index.js para stdio ou adicione --http para o conector web.');
   }
