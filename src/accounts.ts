@@ -1,6 +1,6 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, type Stats } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { parseInput } from './schemas.js';
+import { accountAliasPattern, parseInput } from './schemas.js';
 import { validateSandboxUrl, WooviClient, WooviError } from './woovi.js';
 
 type Client = Pick<WooviClient, 'call'>;
@@ -8,7 +8,6 @@ type Result = Awaited<ReturnType<Client['call']>>;
 
 const defaultTtlSeconds = 30;
 const maxEntriesPerAccount = 256;
-const aliasFormat = /^[a-z][a-z0-9_-]{0,39}$/;
 
 export class AccountsConfigError extends Error {}
 
@@ -26,7 +25,7 @@ export class Accounts {
     private readonly ttlMs = defaultTtlSeconds * 1000,
   ) {
     for (const [alias, client] of clients) {
-      if (!aliasFormat.test(alias)) throw new AccountsConfigError('Use aliases de conta com até 40 letras minúsculas, números, hífens e sublinhados, começando por letra.');
+      if (!accountAliasPattern.test(alias)) throw new AccountsConfigError('Use aliases de conta com até 40 letras minúsculas, números, hífens e sublinhados, começando por letra.');
       this.#accounts.set(alias, { client, cache: new Map() });
     }
     if (defaultAlias === undefined ? clients.size > 0 : !clients.has(defaultAlias)) throw new AccountsConfigError('WOOVI_DEFAULT_ACCOUNT deve corresponder a uma conta configurada.');

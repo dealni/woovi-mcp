@@ -12,6 +12,12 @@ test('stdio atravessa servidor, cliente REST e API simulada em uma cobrança e n
   });
   try {
     await client.connect(transport);
+    assert.match(client.getInstructions() ?? '', /sandbox da Woovi.*centavos de real/);
+    const prompt = await client.getPrompt({ name: 'daily_summary' });
+    const summary = prompt.messages[0].content;
+    assert.ok(summary.type === 'text');
+    assert.ok(summary.text.includes('woovi://accounts/default/balance'));
+    assert.ok(summary.text.includes('nextSkip'));
     const { tools } = await client.listTools();
     const names = new Set(tools.map(tool => tool.name));
     for (const required of [

@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, link, mkdir, open, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
+import { accountAliasPattern } from './schemas.js';
 import { WooviClient, SANDBOX_URL } from './woovi.js';
 
 export class ConsentError extends Error {}
 
-function requireValue(value: string | undefined): string {
-  if (!value || !/^[!-~]+$/.test(value) || value.length > 8192) {
-    throw new ConsentError('Confira os campos obrigatórios de configuração do WooviApp.');
+function requireValue(value: unknown, message = 'Confira os campos obrigatórios de configuração do WooviApp.'): string {
+  if (typeof value !== 'string' || !/^[!-~]{1,8192}$/.test(value)) {
+    throw new ConsentError(message);
   }
   return value;
 }
@@ -23,7 +24,7 @@ function httpsUrl(value: string | undefined): URL {
 }
 
 export function wooviAppConfig(env: NodeJS.ProcessEnv, alias: string) {
-  if (!/^[a-z][a-z0-9_-]{0,39}$/.test(alias)) throw new ConsentError('Informe um alias de sandbox válido.');
+  if (!accountAliasPattern.test(alias)) throw new ConsentError('Informe um alias de sandbox válido.');
   const dir = env.WOOVI_ACCOUNTS_DIR;
   if (!dir || !isAbsolute(dir)) throw new ConsentError('WOOVI_ACCOUNTS_DIR exige um diretório absoluto.');
   const authorization = httpsUrl(env.WOOVI_OAUTH_AUTHORIZE_URL);
@@ -97,12 +98,22 @@ export async function authorizeAccount(
         headers: { 'Content-Type': 'application/json', Authorization: config.integratorId },
         body: JSON.stringify({ code, client_id: config.clientId, client_secret: config.clientSecret }),
       });
-      if (response.status !== 201) throw new ConsentError('A troca não foi confirmada. Confira o cadastro na Woovi antes de iniciar outro consentimento.');
+      if (response.status !== 201) {
+        if (response.status >= 400 && response.status < 500) {
+          const detail = await response.json().catch(() => null);
+          switch (detail?.error) {
+            case 'invalid_client': throw new ConsentError('A Woovi recusou as credenciais do WooviApp. Confira o client ID e o segredo do cadastro sandbox.');
+            case 'invalid_grant': throw new ConsentError('O código expirou, já foi usado ou é inválido. Confira as aplicações autorizadas antes de solicitar outro consentimento.');
+            case 'invalid_request': throw new ConsentError('A Woovi recusou os dados da troca. Confira o cadastro e o código da sessão de consentimento.');
+          }
+        }
+        throw new ConsentError('A troca não foi confirmada. Confira o cadastro na Woovi antes de iniciar outro consentimento.');
+      }
       const body = await response.json();
       if (body?.application?.type !== 'API' || body.application.isActive !== true) {
         throw new ConsentError('A Woovi não retornou uma aplicação API ativa.');
       }
-      appId = requireValue(body.application.appID);
+      appId = requireValue(body.application.appID, 'A aplicação foi emitida sem um AppID válido. Revise a concessão no painel da Woovi.');
     } catch (error) {
       if (error instanceof ConsentError) throw error;
       throw new ConsentError('Troca sem confirmação. Consulte as aplicações autorizadas da Woovi antes de iniciar outra.');

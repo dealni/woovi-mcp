@@ -30,7 +30,7 @@ Quando uma criação ficar sem confirmação, consulte a referência original an
 | `list_accounts` | `{}` | `{"accounts":["default"],"defaultAccount":"default"}` identifica os aliases e a conta padrão. |
 | `transaction_insights` | `{"type":"PAYMENT","start":"2026-12-01T00:00:00-03:00","end":"2026-12-01T23:59:59-03:00"}` | `byType` traz contagem e soma em centavos por tipo. Confira `complete` e `nextSkip` para saber se faltam páginas. |
 | `export_transactions` | `{"mode":"page","limit":20,"skip":0}` | `ndjson` traz uma movimentação por linha. Continue pelo `nextSkip`. Com `mode: "stream"` e suporte a progresso, o cliente recebe cada página como notificação. |
-| `watch_payment_events` | `{"waitSeconds":15,"limit":1}` | Aguarda novos eventos Pix da conta durante a chamada. Disponível no conector que recebe webhooks. [Configuração e eventos](webhooks.md) |
+| `watch_payment_events` | `{"waitSeconds":15,"limit":1}` | Aguarda novos eventos Pix da conta durante a chamada. O acompanhamento usa o conector HTTP da conta com webhook configurado. [Configuração e eventos](webhooks.md) |
 
 ## Recursos
 

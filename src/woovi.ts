@@ -80,6 +80,11 @@ function masked(value: unknown): string | undefined {
   return digits.length > 4 ? "***" + digits.slice(-4) : "***";
 }
 
+function taxDocument(raw: Fields): string | undefined {
+  const value = isObject(raw.taxID) ? raw.taxID.taxID : raw.taxID;
+  return typeof value === "string" ? value.replace(/\D/g, "") : undefined;
+}
+
 function customer(raw: Fields): Fields {
   const out = scalars(raw, ["name", "correlationID", "id"]);
   const taxID = masked(isObject(raw.taxID) ? raw.taxID.taxID : raw.taxID);
@@ -99,6 +104,7 @@ function charge(raw: Fields): Fields {
 
 function transaction(raw: Fields): Fields {
   const out = scalars(raw, ["id", "correlationID", "transactionID", "endToEndId", "value", "type", "status", "time", "createdAt"]);
+  if (out.endToEndId === undefined && typeof raw.endToEndID === "string") out.endToEndId = raw.endToEndID;
   if (isObject(raw.charge)) out.charge = charge(raw.charge);
   if (isObject(raw.customer)) out.customer = customer(raw.customer);
   if (isObject(raw.payer)) out.payer = customer(raw.payer);
@@ -109,19 +115,29 @@ function refund(raw: Fields): Fields {
   return { status: "UNKNOWN", ...scalars(raw, ["id", "correlationID", "transactionID", "endToEndId", "value", "status", "time", "createdAt", "refundId", "returnIdentification"]) };
 }
 
-function list(raw: Fields, key: string, map: (item: Fields) => Fields, search?: string): Fields {
+function checkedPageInfo(raw: Fields, skip: unknown): Fields {
+  const info = object(raw.pageInfo);
+  if (info.errors !== undefined && (!Array.isArray(info.errors) || info.errors.length > 0)) {
+    throw new WooviError("A Woovi informou uma falha na paginação. Repita a consulta a partir da mesma página.", "INCOMPLETE_PAGE");
+  }
+  if (typeof info.hasNextPage !== "boolean" || info.skip !== (skip ?? 0) ||
+      !Number.isSafeInteger(info.limit) || Number(info.limit) < 1 ||
+      !Number.isSafeInteger(Number(info.skip) + Number(info.limit))) throw invalidResponse();
+  return info;
+}
+
+function list(raw: Fields, key: string, map: (item: Fields) => Fields, input: Fields): Fields {
   const items = raw[key];
   // O exemplo do Redoc representa um único cliente como customers.customer.
   const records = (Array.isArray(items) ? items : [items]).map(item => {
     const value = object(item);
     return key === "customers" && isObject(value.customer) ? value.customer : value;
   });
-  const needle = search?.toLocaleLowerCase("pt-BR");
+  const needle = typeof input.search === "string" ? input.search.toLocaleLowerCase("pt-BR") : undefined;
   const matches = needle ? records.filter(item => [item.name, item.email, item.correlationID]
     .some(field => typeof field === "string" && field.toLocaleLowerCase("pt-BR").includes(needle))) : records;
-  const page = object(raw.pageInfo);
-  if (typeof page.hasNextPage !== "boolean" || !Number.isSafeInteger(page.skip) || !Number.isSafeInteger(page.limit) ||
-      Number(page.limit) < 1 || Number(page.skip) < 0) throw invalidResponse();
+  const page = checkedPageInfo(raw, input.skip);
+  if (records.length > Number(page.limit) || (page.hasNextPage && !records.length)) throw invalidResponse();
   return { [key]: matches.map(map), pageInfo: scalars(page, ["skip", "limit", "hasNextPage", "hasPreviousPage", "totalCount"]) };
 }
 
@@ -133,15 +149,26 @@ function paymentReceipt(raw: unknown, input: Fields): Fields {
 
 function project(tool: ToolName, raw: Fields, input: Fields): Fields {
   switch (tool) {
-    case "create_charge": return { charge: charge(paymentReceipt(raw.charge, input)) };
-    case "get_charge": return { charge: charge(object(raw.charge)) };
-    case "list_charges": return list(raw, "charges", charge);
+    case "create_charge": {
+      const created = charge(paymentReceipt(raw.charge, input));
+      if (!created.brCode && typeof raw.brCode === "string") created.brCode = raw.brCode;
+      return { charge: created };
+    }
+    case "get_charge": {
+      const record = object(raw.charge);
+      if (![record.correlationID, record.globalID, record.id].includes(input.correlationID) || !Number.isSafeInteger(record.value) ||
+          typeof record.status !== "string" || !record.status) throw invalidResponse();
+      return { charge: charge(record) };
+    }
+    case "list_charges": return list(raw, "charges", charge, input);
     case "create_customer": {
       const created = raw.customer;
       if (!isObject(created) || typeof created.name !== "string" || !created.name) throw uncertainWrite();
-      const document = isObject(created.taxID) ? created.taxID.taxID : created.taxID;
-      const sameDocument = typeof document === "string" && document.replace(/\D/g, "") === input.taxID;
+      const document = taxDocument(created);
+      const sameDocument = document !== undefined && document === input.taxID;
       const sameId = input.correlationID !== undefined && created.correlationID === input.correlationID;
+      if ((input.taxID !== undefined && document !== undefined && !sameDocument) ||
+          (input.correlationID !== undefined && created.correlationID !== undefined && !sameId)) throw uncertainWrite();
       const sameEmail = typeof created.email === "string" && typeof input.email === "string" &&
         created.email.toLowerCase() === input.email.toLowerCase();
       const samePhone = typeof created.phone === "string" && typeof input.phone === "string" &&
@@ -149,12 +176,25 @@ function project(tool: ToolName, raw: Fields, input: Fields): Fields {
       if (!sameDocument && !sameId && !sameEmail && !samePhone) throw uncertainWrite();
       return { customer: customer(created) };
     }
-    case "get_customer": return { customer: customer(object(raw.customer)) };
-    case "list_customers": return list(raw, "customers", customer, input.search as string | undefined);
-    case "get_transactions": return list(raw, "transactions", transaction);
+    case "get_customer": {
+      const record = object(raw.customer);
+      if (typeof record.name !== "string" || !record.name ||
+          (record.correlationID !== input.id && taxDocument(record) !== input.id)) throw invalidResponse();
+      return { customer: customer(record) };
+    }
+    case "list_customers": return list(raw, "customers", customer, input);
+    case "get_transactions": return list(raw, "transactions", transaction, input);
     case "create_refund": return { refund: refund(paymentReceipt(raw.refund, input)) };
     case "get_refund": {
-      if (!input.chargeCorrelationID) return { refund: refund(object(raw.pixTransactionRefund ?? raw.refund)) };
+      if (!input.chargeCorrelationID) {
+        const record = object(raw.pixTransactionRefund ?? raw.refund);
+        // A consulta por ID global pode retornar só o correlationID e o identificador Pix.
+        const hasReference = [record.correlationID, record.refundId, record.id].some(id => typeof id === "string" && id.length > 0);
+        if (!Number.isSafeInteger(record.value) || !hasReference) {
+          throw invalidResponse();
+        }
+        return { refund: refund(record) };
+      }
       if (!Array.isArray(raw.refunds)) throw invalidResponse();
       const match = raw.refunds.map(object).find(item =>
         item.correlationID === input.id || item.refundId === input.id || item.id === input.id);
@@ -183,7 +223,7 @@ function httpError(status: number, wait: number | undefined, write: boolean): Wo
   if (status === 401 || status === 403) return new WooviError("Verifique o AppID de sandbox e os escopos da aplicação.", "ACCESS_DENIED", status);
   if (status === 404) return new WooviError("Registro ausente na conta de sandbox. Confira o identificador.", "NOT_FOUND", status);
   if (status === 409) return new WooviError("Conflito na Woovi. Consulte o identificador original antes de repetir.", "CONFLICT", status);
-  if (status >= 500 && write) return uncertainWrite();
+  if ((status === 408 || status >= 500) && write) return uncertainWrite();
   if (status >= 500) return new WooviError("Sandbox da Woovi indisponível. Tente a consulta mais tarde.", "UNAVAILABLE", status);
   return new WooviError("A Woovi recusou a operação (HTTP " + status + "). Confira os campos e o estado do registro.", "UPSTREAM_REJECTED", status);
 }
@@ -231,15 +271,15 @@ export class WooviClient {
     for (let page = 0; page < 20; page++) {
       const raw = await this.#request("get_balance", { ...spec, query: { skip, limit: 100 } });
       if (!Array.isArray(raw.accounts)) throw invalidResponse();
+      const info = raw.pageInfo === undefined ? undefined : checkedPageInfo(raw, skip);
       const account = raw.accounts.map(object).find(item => item.isDefault === true);
       if (account) {
         const balance = object(account.balance);
         if (!["total", "blocked", "available"].every(key => Number.isSafeInteger(balance[key]))) throw invalidResponse();
         return { ...scalars(account, ["accountId"]), balance: scalars(balance, ["total", "blocked", "available"]), currency: "BRL" };
       }
-      const info = object(raw.pageInfo);
-      if (info.hasNextPage === false) break;
-      if (info.skip !== skip || info.hasNextPage !== true || !Number.isSafeInteger(info.limit) || Number(info.limit) < 1) throw invalidResponse();
+      if (!info) throw invalidResponse();
+      if (!info.hasNextPage) break;
       skip += Number(info.limit);
     }
     throw new WooviError("Conta padrão não localizada nas páginas consultadas. Confira as contas e permissões do AppID.", "DEFAULT_ACCOUNT_NOT_FOUND");

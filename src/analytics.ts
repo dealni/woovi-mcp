@@ -2,12 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { Accounts } from './accounts.js';
-import { schemas } from './schemas.js';
+import { accountParameter, schemas } from './schemas.js';
 import { WooviError, type WooviClient } from './woovi.js';
 
 type AccountsView = Pick<Accounts, 'clientFor' | 'defaultAlias'>;
 const common = schemas.get_transactions.safeExtend({
-  account: z.string().min(1).max(64).optional().describe('Alias da conta. Omitir usa a conta padrão.'),
+  account: accountParameter,
   maxPages: z.number().int().min(1).max(25).default(5).describe('Limite de páginas por execução (1 a 25).'),
 });
 const exportInput = common.safeExtend({
@@ -19,12 +19,12 @@ const pageSchema = z.object({
   pageInfo: z.object({ skip: z.number().int().nonnegative(), limit: z.number().int().min(1).max(100), hasNextPage: z.boolean() }),
 });
 
-async function readPage(client: Pick<WooviClient, 'call'>, filters: Record<string, unknown>, skip: number, signal: AbortSignal) {
+async function readPage(client: Pick<WooviClient, 'call'>, filters: Record<string, unknown>, skip: number, limit: number, signal: AbortSignal) {
   signal.throwIfAborted();
-  const result = await client.call('get_transactions', { ...filters, skip });
+  const result = await client.call('get_transactions', { ...filters, skip, limit });
   signal.throwIfAborted();
   const parsed = pageSchema.safeParse(result);
-  if (!parsed.success || parsed.data.pageInfo.skip !== skip) {
+  if (!parsed.success || parsed.data.pageInfo.skip !== skip || parsed.data.pageInfo.limit > limit) {
     throw new WooviError('Paginação inválida na resposta da Woovi.', 'INVALID_RESPONSE');
   }
   const { transactions, pageInfo } = parsed.data;
@@ -71,10 +71,12 @@ export function registerAnalytics(server: McpServer, accounts: AccountsView) {
     const delivery = mode === 'stream' && token !== undefined ? 'stream' : 'page';
     let pages = 0;
     let records = 0;
+    let selectedAccount: string | undefined;
     try {
       const client = accounts.clientFor(account);
+      selectedAccount = account;
       while (pages < maxPages) {
-        const page = await readPage(client, { ...filters, limit }, skip, extra.signal);
+        const page = await readPage(client, filters, skip, limit, extra.signal);
         const ndjson = page.transactions.map(row => JSON.stringify(exportRow(row))).join('\n');
         const chunk = { account, skip, nextSkip: page.nextSkip, records: page.transactions.length, ndjson };
         if (delivery === 'page') {
@@ -90,7 +92,7 @@ export function registerAnalytics(server: McpServer, accounts: AccountsView) {
       }
       return result({ account, mode: delivery, startSkip, nextSkip: skip, pages, records, complete: false });
     } catch (error) {
-      return result({ mode: delivery, startSkip, nextSkip: skip, pages, records, complete: false, error: failure(error) }, true);
+      return result({ account: selectedAccount, mode: delivery, startSkip, nextSkip: skip, pages, records, complete: false, error: failure(error) }, true);
     }
   });
 
@@ -109,7 +111,7 @@ export function registerAnalytics(server: McpServer, accounts: AccountsView) {
       const client = accounts.clientFor(account);
       selectedAccount = account;
       while (nextSkip !== null && pages < maxPages) {
-        const page = await readPage(client, { ...filters, limit }, nextSkip, extra.signal);
+        const page = await readPage(client, filters, nextSkip, limit, extra.signal);
         for (const row of page.transactions) {
           const type = typeof row.type === 'string' && row.type ? row.type : 'SEM_TIPO';
           const group = groups.get(type) ?? { count: 0, sum: 0n, missingValues: 0 };

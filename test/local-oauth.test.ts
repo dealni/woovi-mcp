@@ -28,12 +28,12 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   }
   let port = await listen();
   function send(method: string, path: string, data = '', headers: Record<string, string> = {}) {
-    return new Promise<{status: number; location: string; cookie: string; body: string; policy?: string; csp?: string}>((resolve, reject) => {
+    return new Promise<{status: number; location: string; cookie: string; body: string; policy?: string; csp?: string; cors?: string}>((resolve, reject) => {
       const req = request({ method, hostname: '127.0.0.1', port, path,
         headers: { Host: 'pix.example', 'Content-Type': 'application/x-www-form-urlencoded', ...headers } }, res => {
         let body = '';
         res.setEncoding('utf8').on('data', x => { body += x; }).on('end', () => resolve({
-          policy: res.headers['referrer-policy'] as string, csp: res.headers['content-security-policy'] as string,
+          policy: res.headers['referrer-policy'] as string, csp: res.headers['content-security-policy'] as string, cors: res.headers['access-control-allow-origin'],
           status: res.statusCode!, location: res.headers.location || '', cookie: res.headers['set-cookie']?.[0].split(';')[0] || '', body,
         }));
       });
@@ -43,12 +43,16 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   assert.equal(JSON.parse((await send('GET', '/.well-known/oauth-authorization-server')).body).issuer, 'https://pix.example/');
   assert.equal(JSON.parse((await send('GET', '/.well-known/oauth-protected-resource/mcp')).body).authorization_servers[0], 'https://pix.example/');
   async function register(redirect: string) {
-    return send('POST', '/register', JSON.stringify({ redirect_uris: [redirect], token_endpoint_auth_method: 'none' }), { 'Content-Type': 'application/json' });
+    return send('POST', '/register', JSON.stringify({ redirect_uris: [redirect], token_endpoint_auth_method: 'none' }), { 'Content-Type': 'application/json', Origin: 'https://client.example' });
   }
   const redirect = 'https://client.example/callback';
   assert.equal((await register('http://public.example/callback')).status, 400);
+  const confidential = await send('POST', '/register', JSON.stringify({ redirect_uris: [redirect] }), { 'Content-Type': 'application/json' });
+  assert.equal(confidential.status, 201);
+  assert.equal(JSON.parse(confidential.body).token_endpoint_auth_method, 'client_secret_post');
   const registration = await register(redirect);
   assert.equal(registration.status, 201);
+  assert.equal(registration.cors, '*');
   const id = JSON.parse(registration.body).client_id;
   const verifier = 'x'.repeat(50), challenge = createHash('sha256').update(verifier).digest('base64url');
   const form = (values: Record<string, string>) => new URLSearchParams(values).toString();
@@ -95,7 +99,9 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   const secondConsent = await send('POST', '/oauth/consent', form({ nonce: secondPrompt.cookie.split('=')[1], password: 'teste' }),
     { Origin: 'https://pix.example', Cookie: secondPrompt.cookie });
   const secondCode = new URL(secondConsent.location).searchParams.get('code')!;
-  const secondTokens = await send('POST', '/token', form({ client_id: id, code: secondCode, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirect }));
+  const secondTokens = await send('POST', '/token', form({ client_id: id, code: secondCode, code_verifier: verifier, grant_type: 'authorization_code', resource: env.MCP_PUBLIC_URL }), { Origin: 'https://client.example' });
+  assert.equal(secondTokens.status, 200);
+  assert.equal(secondTokens.cors, '*');
   const session = JSON.parse(secondTokens.body);
   assert.equal((await use(session.access_token)).status, 405);
   assert.equal((await send('POST', '/revoke', form({ client_id: id, token: session.access_token }))).status, 200);

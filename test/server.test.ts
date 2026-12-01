@@ -33,7 +33,7 @@ test('descobre as dez ferramentas, distingue leituras e escritas e executa cada 
     return { origem: name };
   });
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(tool => tool.name).sort(), [...Object.keys(catalog), 'export_transactions', 'transaction_insights', 'list_accounts'].sort());
+  assert.deepEqual(tools.map(tool => tool.name).sort(), [...Object.keys(catalog), 'export_transactions', 'transaction_insights', 'list_accounts', 'watch_payment_events'].sort());
   for (const tool of tools.filter(tool => Object.hasOwn(catalog, tool.name))) {
     const name = tool.name as ToolName;
     const example = catalog[name].example;
@@ -144,7 +144,10 @@ test('sem conta, o MCP publica o catálogo e devolve pendência nas operações 
   const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('Chamada externa no modo sem credencial'); });
   const client = await connect(t, loadAccounts({ MCP_ALLOW_UNCONFIGURED: 'true' }));
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 13);
+  assert.equal(tools.length, 14);
+  const watch = await client.callTool({ name: 'watch_payment_events', arguments: {} }, CallToolResultSchema);
+  assert.equal(watch.isError, true);
+  assert.match(JSON.stringify(watch.content), /HTTP.*webhook/);
   assert.ok(!JSON.stringify(tools).includes('"enum":[]'));
   const accounts = await client.callTool({ name: 'list_accounts', arguments: {} });
   assert.deepEqual(accounts.structuredContent, { data: { accounts: [], defaultAccount: null } });
@@ -173,4 +176,14 @@ test('sem conta, o MCP publica o catálogo e devolve pendência nas operações 
     assert.match(JSON.stringify((await client.getPrompt(prompt)).messages), /Nenhuma conta Woovi conectada/);
   }
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+
+test('publica o mesmo schema de conta antes e depois de configurar aliases', async t => {
+  const empty = await connect(t, loadAccounts({ MCP_ALLOW_UNCONFIGURED: 'true' }));
+  const configured = await connect(t, new Accounts(new Map([['filial', { call: async () => ({}) }]]), 'filial'));
+  const tools = async (client: Client) => (await client.listTools()).tools.map(({ name, inputSchema }) => ({ name, inputSchema }));
+  assert.deepEqual(await tools(empty), await tools(configured));
+  const reference = 'woovi://docs/get_balance';
+  assert.deepEqual((await jsonResource(empty, reference)).entrada, (await jsonResource(configured, reference)).entrada);
 });

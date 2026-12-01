@@ -71,3 +71,34 @@ test('rejeita produção, callback alheio, state incorreto e trocas incertas sem
   assert.equal(count, 1);
   assert.deepEqual(await readdir(dir), []);
 });
+
+test('interrompe a concessão quando a resposta da troca não contém AppID textual válido', async t => {
+  const { config, dir } = await setup();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const appID of [1234, undefined, 'valor com espaços']) {
+    let calls = 0;
+    await assert.rejects(authorizeAccount(config, async () => 'https://integrador.example/retorno?code=A', async () => {
+      calls++;
+      return Response.json({ application: { type: 'API', isActive: true, appID } }, { status: 201 });
+    }), /sem um AppID válido/);
+    assert.equal(calls, 1);
+  }
+  assert.deepEqual(await readdir(dir), []);
+});
+
+test('explica erros de consentimento documentados sem expor o retorno bruto da Woovi', async t => {
+  const { config, dir } = await setup();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const [error, expected] of [
+    ['invalid_client', /credenciais do WooviApp/], ['invalid_grant', /código expirou/],
+    ['invalid_request', /dados da troca/], ['outro', /troca não foi confirmada/],
+  ] as const) {
+    let calls = 0;
+    await assert.rejects(authorizeAccount(config, async () => 'https://integrador.example/retorno?code=A', async () => {
+      calls++;
+      return Response.json({ error, error_description: 'detalhe-ficticio-privado' }, { status: 400 });
+    }), (failure: Error) => expected.test(failure.message) && !failure.message.includes('detalhe-ficticio-privado'));
+    assert.equal(calls, 1);
+  }
+  assert.deepEqual(await readdir(dir), []);
+});

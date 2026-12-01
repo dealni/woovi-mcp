@@ -15,6 +15,14 @@ Abra uma nova conversa, selecione **Woovi Sandbox** e autorize o acesso quando s
 
 ### Claude Code
 
+Nas versões atuais, instale diretamente do GitHub.
+
+```sh
+claude plugin install woovi --marketplace dealni/woovi-mcp
+```
+
+Se a sua versão não reconhecer `--marketplace`, use os dois comandos abaixo.
+
 ```sh
 claude plugin marketplace add dealni/woovi-mcp
 claude plugin install woovi@woovi-plugins
@@ -42,12 +50,11 @@ https://woovi-mcp.diogovieira.com.br/mcp
 
 | Plataforma | Onde configurar | Como conferir |
 | --- | --- | --- |
-| ChatGPT | Em um workspace com permissão, abra **Plugins → + → Adicionar servidor MCP personalizado**, informe a URL e selecione OAuth. Autorize a conexão e revise as ferramentas descobertas. | Instale o plugin no workspace, mencione-o com `@` e peça a execução de `list_accounts`. [Guia da OpenAI](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
+| ChatGPT | Se **Woovi Sandbox** já estiver entre os plugins da sua conta, abra-o e conecte-se. Para cadastrar o servidor em um workspace Business, Enterprise ou Edu com permissão, abra **Plugins → + → Adicionar servidor MCP personalizado**, informe a URL, selecione OAuth e **Criar como plugin**. | Instale o plugin, mencione-o com `@` e peça a execução de `list_accounts`. [Guia da OpenAI](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
 | Claude na web | Em **Customize → Connectors**, adicione um conector web personalizado com a URL do MCP e conclua o login. Contas de equipe podem depender de cadastro por um administrador. A conexão da Anthropic usa HTTPS na porta 443. | Ative o conector na conversa e peça a execução de `list_accounts`. [Guia da Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
 | Google Gemini | Pelo computador, abra **Settings → Connected Apps → Custom apps**, informe a URL e siga a autorização. Caso seu provedor exija cliente pré-registrado, use **Advanced features**. O Google informa disponibilidade em inglês nos EUA, para conta pessoal de maior de 18 anos com histórico ativado. | Mencione o aplicativo com `@` e peça “List my Woovi sandbox accounts”. [Guia do Google](https://support.google.com/gemini/answer/17209137) |
 
-Use a indicação de execução da ferramenta para conferir a conexão. Alguns clientes mostram apenas ferramentas nas conversas. O servidor também anuncia recursos e prompts a clientes MCP que os exibem.
-
+Use a indicação de execução da ferramenta para conferir a conexão. Alguns clientes mostram apenas ferramentas nas conversas. O servidor também anuncia recursos e prompts a clientes MCP que os exibem. Se o operador adicionar uma conta, peça `list_accounts` novamente e use o alias retornado em `get_balance`.
 
 ## Executar o servidor no seu computador
 

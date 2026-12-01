@@ -9,7 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Accounts } from '../src/accounts.js';
-import { enabledFor, registerEventTool, registerWebhookRoutes } from '../src/webhooks.js';
+import { registerEventTool, registerWebhookRoutes } from '../src/webhooks.js';
 
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const tokens = { loja: 'a'.repeat(48), filial: 'b'.repeat(48) };
@@ -23,7 +23,6 @@ test('recebe webhooks assinados, entrega por SSE e MCP e invalida somente a cont
   const accounts = new Accounts(new Map([['loja', local], ['filial', local]]), 'loja');
   const app = express();
   let keyRequests = 0;
-  assert.equal(enabledFor(accounts), false);
   registerWebhookRoutes(app, accounts, (req, res, next) => {
     if (req.get('Authorization') === 'Bearer leitor') next();
     else res.sendStatus(401);
@@ -32,7 +31,6 @@ test('recebe webhooks assinados, entrega por SSE e MCP e invalida somente a cont
     keyRequests++;
     return Response.json({ public_keys: [{ key: pair.publicKey.export({ type: 'spki', format: 'pem' }) }] });
   });
-  assert.equal(enabledFor(accounts), true);
   const http = app.listen(0, '127.0.0.1');
   await once(http, 'listening');
   t.after(() => { http.closeAllConnections(); http.close(); });
@@ -48,6 +46,7 @@ test('recebe webhooks assinados, entrega por SSE e MCP e invalida somente a cont
   assert.equal((await deliver(raw, tokens.loja, 'filial')).status, 401);
   assert.equal((await deliver(raw, tokens.loja, 'loja', raw.trim() + ' ')).status, 401);
   assert.equal((await deliver('{"event":"OPENPIX:CHARGE_COMPLETED","data_criacao":"2026-12-01T00:00:00Z"}')).status, 200);
+  assert.equal((await deliver(JSON.stringify({ ...events, charge: null, data_criacao: '2026-12-01T00:00:00Z' }))).status, 400);
   const loja = accounts.clientFor('loja'), filial = accounts.clientFor('filial');
   assert.deepEqual(await loja.call('get_balance', {}), { count: 1 });
   assert.deepEqual(await filial.call('get_balance', {}), { count: 2 });
@@ -86,6 +85,11 @@ test('recebe webhooks assinados, entrega por SSE e MCP e invalida somente a cont
   assert.equal(result.isError, undefined);
   assert.equal(progress.length, 2);
   assert.ok(progress.every(frame => /1234/.test(frame) && !/privado|outra-conta/.test(frame)));
+  const refund = { event: 'PIX_TRANSACTION_REFUND_SENT_CONFIRMED', refundTransaction: { globalID: 'reembolso-01', value: 12 } };
+  assert.equal((await deliver(JSON.stringify(refund))).status, 200);
+  assert.deepEqual(await loja.call('get_balance', {}), { count: 4 });
+  assert.equal((await deliver(JSON.stringify(refund, null, 2))).status, 200);
+  assert.deepEqual(await loja.call('get_balance', {}), { count: 4 });
   assert.equal(keyRequests, 1);
   abort.abort();
 });

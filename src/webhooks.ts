@@ -19,7 +19,6 @@ type PaymentEvent = { id: string; event: string; receivedAt: string; value?: num
 type Listener = (event: PaymentEvent) => void;
 type Channel = { listeners: Set<Listener>; seen: Map<string, number> };
 const channels = new WeakMap<Accounts, Map<string, Channel>>();
-export const enabledFor = (accounts: Accounts) => Boolean(channels.get(accounts)?.size);
 
 function digest(value: string | Buffer) {
   return createHash('sha256').update(value).digest();
@@ -94,7 +93,7 @@ function summarize(body: z.infer<typeof envelope>, alias: string, raw: Buffer): 
   const entity = z.record(z.string(), z.unknown()).safeParse(body[field]);
   if (!entity.success) return undefined;
   const data = entity.data;
-  const stableId = [data.endToEndId, data.transactionID, data.correlationID, data.id]
+  const stableId = [data.endToEndId, data.transactionID, data.correlationID, data.globalID, data.identifier, data.id]
     .find(id => typeof id === 'string' && id.length > 0);
   const reference = stableId ?? digest(raw).toString('hex');
   const id = digest(JSON.stringify([alias, body.event, reference])).toString('hex');
@@ -133,8 +132,9 @@ export function registerWebhookRoutes(app: Express, accounts: Accounts, authoriz
     if (message) {
       const channel = byAlias.get(alias)!;
       if (publish(channel, message)) accounts.invalidate(alias);
-    } else if (eventFields.has(body.event) && !body.data_criacao) {
-      return void res.sendStatus(400);
+    } else {
+      const field = eventFields.get(body.event);
+      if (field && (Object.hasOwn(body, field) || !body.data_criacao)) return void res.sendStatus(400);
     }
     res.status(200).end();
   });
@@ -168,7 +168,7 @@ export function registerEventTool(server: McpServer, accounts: Accounts) {
     const alias = account ?? accounts.defaultAlias;
     const channel = alias && channels.get(accounts)?.get(alias);
     const error = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] });
-    if (!channel) return error('Conecte-se por HTTP a uma conta com webhook configurado.');
+    if (!channel) return error('Para acompanhar eventos, conecte o assistente ao MCP por HTTP e configure o webhook da conta no sandbox. Use list_accounts para conferir o alias.');
     const events: PaymentEvent[] = [];
     let sent = Promise.resolve();
     let resolve!: () => void;

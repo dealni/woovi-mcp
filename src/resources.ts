@@ -69,7 +69,7 @@ export function registerResources(server: McpServer, accounts: Accounts) {
       description: entry.description, mimeType: 'application/json',
     }, uri => jsonResponse(uri, {
       ferramenta: name, endpoint: entry.endpoint, descricao: entry.description,
-      entrada: z.toJSONSchema(schemas[name].safeExtend({ account: accountParameter(accounts.aliases()) }), { io: 'input' }), exemplo: entry.example, referencia: apiReference,
+      entrada: z.toJSONSchema(schemas[name].safeExtend({ account: accountParameter }), { io: 'input' }), exemplo: entry.example, referencia: apiReference,
     }));
   }
   server.registerResource('webhooks', 'woovi://webhooks/schemas', {

@@ -22,11 +22,13 @@ A resposta informa quantas linhas foram lidas e agrupa as contagens por tipo. Po
 
 ## Exportar os registros
 
-O modo padrão `page` devolve uma página por chamada em `data.ndjson`, com um objeto JSON por linha. As colunas incluem identificadores de transação, referência da cobrança, horário, tipo, estado e valor, conforme disponibilizados pela Woovi. Cada página informa `nextSkip`. O tamanho máximo é de 100 registros por página.
+O modo padrão `page` devolve uma página por chamada em `data.ndjson`, com um objeto JSON por linha. As colunas incluem identificadores de transação, referência da cobrança, horário, tipo, estado e valor, conforme disponibilizados pela Woovi. Cada página informa `nextSkip`. A Woovi permite até 100 transações por página. O servidor respeita o limite escolhido e informa erro se a API indicar uma página maior. [Paginação da API](https://developers.woovi.com/docs/transaction/transaction-how-to-paginate-api)
 
 ```json
 {"account":"filial","type":"PAYMENT","mode":"page","skip":0,"limit":50}
 ```
+
+Use `stream` em clientes que leem cada notificação de progresso. Em uma interface que apenas exibe ou descarta o progresso, use `page` para receber os dados no resultado da ferramenta. O campo `message` transporta o JSON da página por convenção deste servidor. [Progresso no MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/progress)
 
 No modo `stream`, o cliente MCP pede notificações com `_meta.progressToken`. O SDK TypeScript envia esse token ao receber `onprogress`. O exemplo abaixo usa um `client` já conectado e grava cada lote conforme chega. A saída padrão fica reservada às linhas de dados.
 
@@ -57,7 +59,7 @@ while (skip !== null) {
 }
 ```
 
-Cada notificação traz `account`, `skip`, `nextSkip`, `records` e `ndjson`. Uma chamada transmite até 25 páginas, com padrão de cinco. O retorno final informa os contadores e o deslocamento para continuar. Quando o cliente pede streaming e omite o token de progresso, a ferramenta entrega a primeira página no retorno com `mode: "page"`.
+Cada notificação traz `account`, `skip`, `nextSkip`, `records` e `ndjson`. Uma chamada transmite até 25 páginas, com padrão de cinco. O retorno final informa os contadores de envio e o deslocamento para continuar. A confirmação de que cada página foi gravada fica com o cliente. Quando o cliente pede streaming e omite o token de progresso, a ferramenta entrega a primeira página no retorno com `mode: "page"`.
 
 Guarde o `nextSkip` de cada página após persistir suas linhas. Em caso de cancelamento ou perda da conexão, retome a partir desse último ponto salvo. O servidor verifica o cancelamento entre consultas. Uma consulta já enviada à Woovi permanece limitada pelo timeout do cliente REST.
 

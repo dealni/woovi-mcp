@@ -72,7 +72,7 @@ test('descoberta OAuth e chamadas protegidas pelo transporte HTTP', async (t) =>
   const { port } = listener.address() as AddressInfo;
 
   function send(method: string, path: string, body = '', headers: Record<string, string> = {}) {
-    return new Promise<{ status: number; challenge?: string; contentType?: string; body: string }>((resolve, reject) => {
+    return new Promise<{ status: number; challenge?: string; contentType?: string; allowOrigin?: string; body: string }>((resolve, reject) => {
       const req = request({
         hostname: '127.0.0.1', port, method, path,
         headers: { Host: config.resource.host, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers },
@@ -80,13 +80,20 @@ test('descoberta OAuth e chamadas protegidas pelo transporte HTTP', async (t) =>
         let data = '';
         res.setEncoding('utf8');
         res.on('data', chunk => { data += chunk; });
-        res.on('end', () => resolve({ status: res.statusCode!, contentType: res.headers['content-type'], challenge: res.headers['www-authenticate'], body: data }));
+        res.on('end', () => resolve({ status: res.statusCode!, contentType: res.headers['content-type'], allowOrigin: res.headers['access-control-allow-origin'], challenge: res.headers['www-authenticate'], body: data }));
       });
       req.on('error', reject);
       req.end(body);
     });
   }
-  const metadata = await send('GET', '/.well-known/oauth-protected-resource/mcp');
+  const publicDiscovery = { Origin: 'https://assistente.example' };
+  const metadataPath = '/.well-known/oauth-protected-resource/mcp';
+  const metadata = await send('GET', metadataPath, '', publicDiscovery);
+  assert.equal(metadata.allowOrigin, '*');
+  const preflight = await send('OPTIONS', metadataPath, '', { ...publicDiscovery, 'Access-Control-Request-Method': 'GET' });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.allowOrigin, '*');
+  assert.equal((await send('GET', metadataPath, '', { ...publicDiscovery, Host: 'outro.example' })).status, 403);
   assert.equal(metadata.status, 200);
   assert.equal(JSON.parse(metadata.body).resource, config.resource.href);
   assert.deepEqual(JSON.parse(metadata.body).authorization_servers, [config.issuer]);

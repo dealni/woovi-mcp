@@ -20,18 +20,26 @@ export function createHttpApp(source: Source, config: HttpConfig, verifier?: OAu
   const app = express();
   app.disable('x-powered-by');
   app.enable('strict routing');
+  const metadataUrl = new URL(getOAuthProtectedResourceMetadataUrl(config.resource));
+  const metadataPaths = [metadataUrl.pathname, '/.well-known/oauth-protected-resource'];
+  const publicOAuthPaths = new Set([...metadataPaths, '/.well-known/oauth-authorization-server', '/register', '/token', '/revoke']);
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (req.headers.host !== config.resource.host || (req.headers.origin && req.headers.origin !== config.resource.origin)) {
+    const origin = req.get('Origin');
+    if (req.headers.host !== config.resource.host ||
+        (origin !== undefined && origin !== config.resource.origin && !publicOAuthPaths.has(req.path))) {
       res.status(403).json({ error: 'Origem ou host não autorizado.' });
       return;
     }
     next();
   });
 
-  const metadataUrl = new URL(getOAuthProtectedResourceMetadataUrl(config.resource));
-  app.get([metadataUrl.pathname, '/.well-known/oauth-protected-resource'], (_req, res) => {
-    res.json({
+  app.options(metadataPaths, (_req, res) => {
+    res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': '*' }).status(204).end();
+  });
+  app.get(metadataPaths, (_req, res) => {
+    res.set('Access-Control-Allow-Origin', '*').json({
       resource: config.resource.href,
       resource_name: 'Woovi Sandbox MCP',
       authorization_servers: [config.issuer],

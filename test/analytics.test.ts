@@ -125,3 +125,25 @@ test('o cancelamento do cliente interrompe a exportação após a página em tr�
   assert.equal(requests, 2);
   assert.deepEqual(received, [1]);
 });
+
+test('stream informa a conta e o último deslocamento seguro quando a Woovi muda o limite', async t => {
+  const { client } = await setup(t, async (_name, input) => {
+    const skip = Number(input.skip);
+    return page(skip, skip === 0 ? 1 : 50, [{ value: 350, transactionID: 'tx-' + skip }], true);
+  });
+  const chunks: number[] = [];
+  const res = await client.callTool({
+    name: 'export_transactions', arguments: { account: 'filial', mode: 'stream', limit: 1 },
+  }, CallToolResultSchema, {
+    onprogress: event => { chunks.push(JSON.parse(event.message!).skip); },
+  });
+  assert.deepEqual(chunks, [0]);
+  assert.equal(res.isError, true);
+  const data = CallToolResultSchema.parse(res).structuredContent?.data as {
+    account: string; pages: number; nextSkip: number; error: { code: string };
+  };
+  assert.equal(data.account, 'filial');
+  assert.equal(data.pages, 1);
+  assert.equal(data.nextSkip, 1);
+  assert.equal(data.error.code, 'INVALID_RESPONSE');
+});

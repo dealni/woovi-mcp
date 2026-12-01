@@ -28,7 +28,7 @@ Na raiz do projeto compilado, execute o comando abaixo, substituindo o caminho d
 node --env-file=/caminho/privado/consentimento.env scripts/autorizar-woovi.mjs matriz
 ```
 
-Abra o link exibido em um navegador privado. Confirme a empresa e os escopos. Após a autorização, copie a URL completa da barra do seu navegador e cole-a apenas no terminal do comando. A digitação fica oculta. O código expira em dez minutos. A Woovi documenta um callback com apenas `code` ou `error`. O CLI envia um `state` aleatório, valida-o quando o provedor o devolve e confere o endereço do callback. A entrega manual na própria sessão e a consulta autenticada da conta padrão vinculam a concessão ao alias selecionado.
+Entre na conta sandbox da empresa no navegador e abra o link exibido pelo CLI nessa mesma sessão. A Woovi usa a empresa da sessão para carregar o consentimento. Confirme a empresa e os escopos. Após a autorização, copie a URL completa da barra do navegador e cole-a apenas no terminal do comando. A digitação fica oculta. O código expira em dez minutos. A Woovi documenta um callback com apenas `code` ou `error`. O CLI envia um `state` aleatório, valida-o quando o provedor o devolve e confere o endereço do callback. A entrega manual na própria sessão e a consulta autenticada da conta padrão vinculam a concessão ao alias selecionado. [Consentimento no WooviApp](https://developers.woovi.com/docs/woovi-apps/woovi-apps-how-to-authorize)
 
 Após sucesso, o CLI grava `matriz.appid` com permissão `0600` na pasta `0700`. Configure somente `WOOVI_ACCOUNTS_DIR` e, se necessário, `WOOVI_DEFAULT_ACCOUNT` no serviço MCP. O usuário do serviço deve ser proprietário da pasta e dos arquivos. Reinicie o MCP para carregar as credenciais. [Configuração de contas](contas.md)
 

@@ -20,7 +20,7 @@ test("contrato das dez operações: caminhos, argumentos, autenticação e envel
     ["get_transactions", { type: "PAYMENT", charge: "pedido/1" }, "transaction", { pageInfo, transactions: [] }, "transactions"],
     ["get_balance", {}, "account", { accounts: [{ isDefault: true, balance: { total: 200, blocked: 50, available: 150 } }] }, "balance"],
     ["create_refund", { chargeCorrelationID: "pedido/1", correlationID: "estorno-1", value: 100 }, "charge/pedido%2F1/refund", { refund: { value: 100, status: "IN_PROCESSING", correlationID: "estorno-1" } }, "refund"],
-    ["get_refund", { id: "estorno-1" }, "refund/estorno-1", { refund: { value: 100 } }, "refund"],
+    ["get_refund", { id: "estorno-1" }, "refund/estorno-1", { refund: { correlationID: "estorno-1", value: 100 } }, "refund"],
   ];
   for (const [name, input, path, output, key] of cases) {
     let called = 0;
@@ -96,8 +96,8 @@ test("falhas 429 em consulta respeitam Retry-After e retentativa curta", async (
   await assert.rejects(limited.call("get_charge", { correlationID: "pedido/1" }), err => err instanceof WooviError && err.retryAfterSeconds === 120 && !err.message.includes(appId));
 });
 
-test("escritas nunca são repetidas em falha de rede, resposta inválida, 429 ou 503", async () => {
-  for (const response of ["network", "json", 429, 503] as const) {
+test("escritas nunca são repetidas em falha de rede, resposta inválida, 408, 429 ou 503", async () => {
+  for (const response of ["network", "json", 408, 429, 503] as const) {
     let calls = 0;
     const client = new WooviClient({ appId, fetch: async () => {
       calls++;
@@ -147,7 +147,9 @@ test("erros do provedor não vazam seu corpo nem seguem redirecionamentos", asyn
 test("consulta individual do estorno aceita pixTransactionRefund e explicita situação desconhecida", async () => {
   const record = { value: 100, correlationID: "r-1", refundId: "n-1", returnIdentification: "d-1" };
   const client = new WooviClient({ appId, fetch: async () => Response.json({ pixTransactionRefund: record }) });
-  assert.deepEqual(await client.call("get_refund", { id: "r-1" }), { refund: { ...record, status: "UNKNOWN" } });
+  for (const id of ["r-1", "UmVmdW5kOjEyMw=="]) {
+    assert.deepEqual(await client.call("get_refund", { id }), { refund: { ...record, status: "UNKNOWN" } });
+  }
 });
 
 test("consulta situação do estorno da cobrança pelo identificador exato", async () => {
@@ -169,6 +171,8 @@ test("respostas 2xx com recibo ausente, divergente ou incompleto não confirmam 
     ["create_charge", { correlationID: "a", value: 10 }, { charge: { correlationID: "b", status: "ACTIVE", value: 10 } }],
     ["create_refund", { chargeCorrelationID: "a", correlationID: "b", value: 5 }, { refund: {} }],
     ["create_customer", person, { customer: {} }],
+    ["create_customer", person, { customer: { ...person, correlationID: "outra-referencia" } }],
+    ["create_customer", person, { customer: { ...person, taxID: "11111111111" } }],
     ["create_customer", person, null],
   ];
   for (const [tool, input, result] of cases) {
@@ -185,5 +189,45 @@ test("reconhece o recibo de cadastro feito somente com nome e um contato", async
     const client = new WooviClient({ appId, fetch: async () => Response.json({ customer: input }) });
     const { customer } = await client.call("create_customer", input);
     assert.deepEqual(customer, { name: input.name, ...(contact.email ? { email: "***@example.test" } : { phone: "***2000" }) });
+  }
+});
+
+
+test("recusa registros vazios e identidades divergentes em consultas de recuperação", async () => {
+  const cases: [ToolName, Record<string, unknown>, unknown][] = [
+    ["get_charge", { correlationID: "pedido/1" }, { charge: {} }],
+    ["get_charge", { correlationID: "outro" }, { charge: pix }],
+    ["get_charge", { correlationID: "pedido/1" }, { charge: { ...pix, value: null } }],
+    ["get_customer", { id: "pessoa-1" }, { customer: {} }],
+    ["get_customer", { id: "inexistente" }, { customer: person }],
+    ["get_refund", { id: "estorno" }, { pixTransactionRefund: {} }],
+    ["get_refund", { id: "estorno" }, { pixTransactionRefund: { value: 5 } }],
+  ];
+  for (const [tool, input, output] of cases) {
+    const client = new WooviClient({ appId, fetch: async () => Response.json(output) });
+    await assert.rejects(client.call(tool, input), err => err instanceof WooviError && err.code === "INVALID_RESPONSE");
+  }
+  const client = new WooviClient({ appId, fetch: async () => Response.json({
+    customer: { ...person, taxID: { taxID: "000.000.000-00", type: "BR:CPF" } },
+  }) });
+  assert.deepEqual((await client.call("get_customer", { id: "00000000000" })).customer, { ...person, taxID: "***0000" });
+});
+
+test("aproveita o Pix copia e cola no envelope e a grafia alternativa do identificador da transação", async () => {
+  const create = new WooviClient({ appId, fetch: async () => Response.json({ charge: pix, brCode: "codigo-de-teste" }) });
+  assert.deepEqual(await create.call("create_charge", { correlationID: pix.correlationID, value: pix.value }),
+    { charge: { ...pix, brCode: "codigo-de-teste" } });
+  const read = new WooviClient({ appId, fetch: async () => Response.json({
+    transactions: [{ endToEndID: "E123", value: 15, type: "PAYMENT" }], pageInfo,
+  }) });
+  assert.deepEqual((await read.call("get_transactions", {})).transactions,
+    [{ endToEndId: "E123", value: 15, type: "PAYMENT" }]);
+});
+
+test("a página devolvida deve corresponder à solicitada e não pode conter falha parcial do provedor", async () => {
+  for (const info of [{ ...pageInfo, skip: 0 }, { ...pageInfo, skip: 10, errors: [{ message: appId }] }]) {
+    const client = new WooviClient({ appId, fetch: async () => Response.json({ charges: [], pageInfo: info }) });
+    await assert.rejects(client.call("list_charges", { skip: 10 }), err => err instanceof WooviError &&
+      ["INVALID_RESPONSE", "INCOMPLETE_PAGE"].includes(err.code) && !err.message.includes(appId));
   }
 });

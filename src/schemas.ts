@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-export function accountParameter(aliases: string[]) {
-  const selector = aliases.length ? z.enum(aliases) : z.string().min(1).max(40);
-  return selector.optional().describe('Alias da conta de sandbox. Consulte list_accounts para ver a conta padrão.');
-}
+export const accountAliasPattern = /^[a-z][a-z0-9_-]{0,39}$/;
+export const accountParameter = z.string().regex(accountAliasPattern).optional()
+  .describe('Alias da conta de sandbox. Consulte list_accounts para ver as contas disponíveis e a padrão.');
 
 const text = (max: number) => z.string().trim().min(1).max(max)
   .regex(/^[^\u0000-\u001f\u007f]+$/u, 'Use texto sem caracteres de controle.');

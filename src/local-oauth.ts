@@ -118,7 +118,10 @@ export function installLocalOAuth(app: express.Express, resource: URL, env: Node
           throw new InvalidClientMetadataError('Informe callback HTTPS ou loopback e autenticação de cliente suportada.');
         }
         prune();
-        const client: OAuthClientInformationFull = { ...info, client_id: random(), client_id_issued_at: now() };
+        const client: OAuthClientInformationFull = {
+          ...info, client_id: random(), client_id_issued_at: now(),
+          token_endpoint_auth_method: info.token_endpoint_auth_method ?? 'client_secret_post',
+        };
         db.prepare('INSERT INTO clients VALUES (?,?,?)').run(client.client_id, JSON.stringify(client), now());
         return client;
       },
@@ -147,7 +150,7 @@ export function installLocalOAuth(app: express.Express, resource: URL, env: Node
     async exchangeAuthorizationCode(client, code, _verifier, redirect, target) {
       restrict(undefined, target);
       const { grant } = read(code, 'code', client.client_id);
-      if (redirect !== grant.redirect) throw new InvalidGrantError('O callback difere da autorização.');
+      if (redirect !== undefined && redirect !== grant.redirect) throw new InvalidGrantError('O callback difere da autorização.');
       return issue(code, grant, now() + grantLifetime, false);
     },
     async exchangeRefreshToken(client, token, scopes, target) {

@@ -3,7 +3,7 @@ import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/
 import { z } from 'zod';
 import { Accounts, setupMessage } from './accounts.js';
 import { registerAnalytics } from './analytics.js';
-import { enabledFor, registerEventTool } from './webhooks.js';
+import { registerEventTool } from './webhooks.js';
 import { catalog } from './catalog.js';
 import { registerResources } from './resources.js';
 import { accountParameter, identifier, schemas, type ToolName } from './schemas.js';
@@ -24,33 +24,36 @@ const message = (text: string) => ({ messages: [{ role: 'user' as const, content
 
 function registerPrompts(server: McpServer, accounts: Accounts) {
   const accountArg = z.string().optional().describe('Alias informado por list_accounts. Omitir usa a conta padrão.');
-  function accountHint(requested?: string): string {
-    if (accounts.defaultAlias === undefined) return setupMessage + ' Informe ao usuário que o relatório aguarda essa configuração.';
-    const account = requested ?? accounts.defaultAlias;
-    if (!accounts.aliases().includes(account)) throw new McpError(ErrorCode.InvalidParams, 'Consulte list_accounts para escolher uma conta disponível.');
-    return 'Use este alias no campo account de todas as consultas: ' + JSON.stringify(account) + '.';
+  function report(requested: string | undefined, instructions: (alias: string) => string[]) {
+    const alias = requested ?? accounts.defaultAlias;
+    if (accounts.defaultAlias === undefined) return message(setupMessage + ' Informe que o relatório aguarda essa configuração.');
+    if (!alias || !accounts.aliases().includes(alias)) throw new McpError(ErrorCode.InvalidParams, 'Consulte list_accounts para escolher uma conta disponível.');
+    return message([
+      'Use o alias ' + JSON.stringify(alias) + ' em todas as consultas deste relatório.',
+      ...instructions(alias), paginationHint, readOnly,
+    ].join('\n'));
   }
   server.registerPrompt('daily_summary', {
     description: 'Resume as movimentações e cobranças de hoje e consulta o saldo atual da conta.',
     argsSchema: { account: accountArg },
-  }, ({ account }) => {
+  }, ({ account }) => report(account, alias => {
     const today = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' }).format(new Date());
-    return message([
+    return [
       'Prepare o resumo de ' + today + ' em America/Sao_Paulo. Use os limites locais do dia com fuso em start e end.',
-      'Consulte get_transactions e list_charges nesse intervalo e get_balance para o saldo atual.',
-      'Separe cobranças por estado e movimentações por tipo. Não some uma cobrança ao Pix correspondente como duas receitas.',
-      paginationHint, readOnly, accountHint(account),
-    ].join('\n'));
-  });
+      'Consulte list_charges nesse intervalo e separe por estado. Para valores por tipo de movimentação, use transaction_insights. Se complete for false, continue em nextSkip ou sinalize o resultado parcial.',
+      'Leia o saldo atual em woovi://accounts/' + alias + '/balance. Se o cliente só oferecer ferramentas, use get_balance e indique que o saldo pode vir do cache.',
+      'Evite contabilizar uma cobrança e o Pix correspondente como duas receitas.',
+    ];
+  }));
   server.registerPrompt('customer_report', {
     description: 'Levanta as cobranças e os pagamentos de um cliente.',
     argsSchema: { account: accountArg, customer: identifier.describe('correlationID ou CPF/CNPJ do cliente.') },
-  }, ({ customer, account }) => message([
-    'Use get_customer com o identificador informado ao fim. Use o correlationID do resultado no filtro customer de list_charges.',
+  }, ({ customer, account }) => report(account, () => [
+    'Use get_customer com o identificador informado abaixo. Use o correlationID do resultado no filtro customer de list_charges.',
     'Se faltar o correlationID, informe a limitação e peça a referência correta antes de listar cobranças.',
     'Mostre os valores pagos, em aberto e expirados. Para conferir recebimentos e estornos, use get_transactions com a referência da cobrança.',
-    paginationHint, readOnly, accountHint(account), JSON.stringify({ customer }),
-  ].join('\n')));
+    JSON.stringify({ customer }),
+  ]));
   server.registerPrompt('reconciliation_check', {
     description: 'Compara uma lista de cobranças e valores esperados com os Pix confirmados.',
     argsSchema: {
@@ -65,24 +68,25 @@ function registerPrompts(server: McpServer, accounts: Accounts) {
       throw new McpError(ErrorCode.InvalidParams,
         'Informe expected como lista JSON com 1 a 100 pares de correlationID único e value inteiro positivo em centavos.');
     }
-    return message([
+    return report(account, () => [
       'Para cada cobrança abaixo, use get_charge e get_transactions com o filtro charge. Compare o esperado aos pagamentos confirmados.',
       'Apure reembolsos confirmados separadamente e informe o recebido líquido. Relacione pagos, pendentes, divergentes e consultas inconclusivas.',
       'Elimine duplicatas pela referência da transação. Não considere uma consulta que falhou como recebimento de zero.',
-      paginationHint, readOnly, accountHint(account), JSON.stringify(payments),
-    ].join('\n'));
+      JSON.stringify(payments),
+    ]);
   });
 }
 
 export function createServer(source: Accounts | Pick<WooviClient, 'call'>): McpServer {
   const accounts = source instanceof Accounts ? source : Accounts.fromClient(source);
-  const account = accountParameter(accounts.aliases());
-  const server = new McpServer({ name: 'woovi-sandbox-mcp', version: '1.0.0' });
+  const server = new McpServer({ name: 'woovi-sandbox-mcp', version: '1.0.0' }, {
+    instructions: 'Gerencie cobranças Pix, clientes, reembolsos e conciliação no sandbox da Woovi. Os valores estão em centavos de real. Mantenha o mesmo alias de conta ao relacionar cobranças e transações pelos identificadores retornados.',
+  });
   for (const name of Object.keys(catalog) as ToolName[]) {
     const isRead = !name.startsWith('create_');
     server.registerTool(name, {
       description: catalog[name].description,
-      inputSchema: schemas[name].safeExtend({ account }),
+      inputSchema: schemas[name].safeExtend({ account: accountParameter }),
       outputSchema,
       annotations: {
         readOnlyHint: isRead, destructiveHint: name === 'create_refund',
@@ -113,6 +117,6 @@ export function createServer(source: Accounts | Pick<WooviClient, 'call'>): McpS
   registerResources(server, accounts);
   registerPrompts(server, accounts);
   registerAnalytics(server, accounts);
-  if (enabledFor(accounts)) registerEventTool(server, accounts);
+  registerEventTool(server, accounts);
   return server;
 }

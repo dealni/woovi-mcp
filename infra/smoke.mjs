@@ -12,10 +12,14 @@ try {
   const origin = localPort ? 'http://127.0.0.1:' + localPort : resource.origin;
   const metadataPath = '/.well-known/oauth-protected-resource/mcp';
   const transport = localPort ? http : https;
-  function check(path) {
+  function check(path, message) {
     return new Promise((resolve, reject) => {
-      const request = transport.get(origin + path, {
-        headers: { host: resource.host },
+      const request = transport.request(origin + path, {
+        method: message ? 'POST' : 'GET',
+        headers: {
+          host: resource.host,
+          ...(message && { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }),
+        },
         signal: AbortSignal.timeout(5000),
       }, async (response) => {
         try {
@@ -31,6 +35,7 @@ try {
         }
       });
       request.on('error', reject);
+      request.end(message && JSON.stringify(message));
     });
   }
   const metadata = await check(metadataPath);
@@ -39,12 +44,17 @@ try {
   assert.equal(description.resource, resource.href, 'O identificador do recurso precisa coincidir com MCP_PUBLIC_URL.');
   assert.ok(description.authorization_servers?.length > 0, 'Faltou o emissor na descoberta.');
   assert.ok(description.scopes_supported?.includes('woovi:sandbox'), 'Escopo de sandbox ausente.');
-  const mcp = await check('/mcp');
-  assert.equal(mcp.status, 401, 'Acesso anônimo a /mcp deve responder 401.');
-  assert.ok(mcp.headers['www-authenticate']?.includes(resource.origin + metadataPath), 'Desafio OAuth inválido.');
-  assert.match(mcp.headers['cache-control'] ?? '', /\bno-store\b/i, 'A resposta privada precisa de no-store.');
-  const events = await check('/events');
-  assert.equal(events.status, 401, 'Acesso anônimo a /events deve responder 401.');
+  const initialize = {
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'sonda', version: '1' } },
+  };
+  for (const [path, message] of [['/mcp'], ['/mcp', initialize], ['/events']]) {
+    const response = await check(path, message);
+    const route = (message ? 'POST ' : 'GET ') + path;
+    assert.equal(response.status, 401, route + ' deve exigir autenticação.');
+    assert.ok(response.headers['www-authenticate']?.includes(resource.origin + metadataPath), route + ' precisa indicar a descoberta OAuth.');
+    assert.match(response.headers['cache-control'] ?? '', /\bno-store\b/i, route + ' precisa de no-store.');
+  }
   console.log('Descoberta OAuth e proteção de /mcp e /events confirmadas.');
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Falha na verificação.');

@@ -6,7 +6,7 @@ Consulte o saldo de uma conta de teste da Woovi, crie cobranças Pix e acompanhe
 
 Codex e Claude Code instalam o plugin direto do GitHub. O Antigravity tem um pacote para download. [Instalar na sua plataforma](docs/plataformas.md)
 
-Para conectar ChatGPT, Claude ou Gemini, cadastre a URL abaixo com OAuth. A autorização pede a senha do operador da instância. Depois do login, use `list_accounts` para ver quais contas de sandbox estão disponíveis. Uma lista vazia indica que o operador ainda precisa vincular uma conta.
+Para conectar ChatGPT, Claude ou Gemini, use a URL abaixo com OAuth. A autorização pede a senha do operador da instância. Depois do login, peça **“Liste minhas contas de teste da Woovi”**. O assistente usa `list_accounts`. Se aparecer uma conta, peça o saldo dela em reais. Se a lista vier vazia, a conexão com o MCP funcionou e o operador ainda precisa vincular um AppID do sandbox.
 
 ```text
 https://woovi-mcp.diogovieira.com.br/mcp
@@ -23,9 +23,9 @@ npm run demo
 
 A instalação compila o servidor. A demonstração usa um cliente MCP por stdio e respostas fictícias da API, o que permite verificar o protocolo sem movimentar uma conta. [Demonstração e evidência visual](docs/demo/README.md)
 
-## Conecte uma conta de teste
+## Configurar sua própria instância
 
-1. Cadastre-se no sandbox e gere um **AppID de testes** e habilite as permissões das operações que deseja usar. [Acesso ao sandbox](https://developers.woovi.com/docs/test-environment) · [Guia de AppID](https://developers.woovi.com/docs/apis/api-getting-started)
+1. Cadastre-se no sandbox, gere um **AppID de testes** e habilite as permissões das operações que deseja usar. [Acesso ao sandbox](https://developers.woovi.com/docs/test-environment) · [Guia de AppID](https://developers.woovi.com/docs/apis/api-getting-started)
 2. Na raiz do projeto, execute `cp -n .env.example .env` e preencha `WOOVI_APP_ID` no arquivo `.env`. O endereço padrão é `https://api.woovi-sandbox.com`. O cliente restringe as chamadas ao sandbox.
 3. Para Claude Desktop, Claude Code, Codex ou Antigravity, execute `node scripts/configurar-clientes.mjs` e siga o [guia da sua plataforma](docs/plataformas.md). O assistente abre o processo por stdio. Para iniciá-lo manualmente, use `node dist/index.js`. Ele aguarda mensagens JSON-RPC na entrada padrão.
 4. Para ChatGPT, Claude ou Gemini na web, configure o endereço HTTPS público e o emissor OAuth e inicie com `npm run start:http`. Um operador autenticado pode selecionar entre as contas de teste configuradas na instância. [Configuração do serviço HTTP](docs/http.md)
