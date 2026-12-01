@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "woovi": {
+      "type": "streamable-http",
+      "url": "https://woovi-mcp.diogovieira.com.br/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": {
+              "mode": "dcr"
+            },
+            "baseScopes": [
+              "woovi:sandbox"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

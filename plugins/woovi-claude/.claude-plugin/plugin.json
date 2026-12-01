@@ -1,0 +1,9 @@
+{
+  "name": "woovi",
+  "version": "1.0.0",
+  "description": "Consulte e gerencie cobranças, clientes e reembolsos Pix no sandbox da Woovi.",
+  "author": {
+    "name": "Diogo Vieira dos Santos"
+  },
+  "repository": "https://github.com/dealni/woovi-mcp"
+}

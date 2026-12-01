@@ -4,7 +4,9 @@ Consulte o saldo de uma conta de teste da Woovi, crie cobranças Pix e acompanhe
 
 ## Conector publicado
 
-Para conectar um assistente, cadastre a URL abaixo com OAuth. A autorização pede a senha do operador da instância. Depois do login, use `list_accounts` para ver quais contas de sandbox estão disponíveis. Uma lista vazia indica que o operador ainda precisa vincular uma conta.
+Codex e Claude Code instalam o plugin direto do GitHub. O Antigravity tem um pacote para download. [Instalar na sua plataforma](docs/plataformas.md)
+
+Para conectar ChatGPT, Claude ou Gemini, cadastre a URL abaixo com OAuth. A autorização pede a senha do operador da instância. Depois do login, use `list_accounts` para ver quais contas de sandbox estão disponíveis. Uma lista vazia indica que o operador ainda precisa vincular uma conta.
 
 ```text
 https://woovi-mcp.diogovieira.com.br/mcp

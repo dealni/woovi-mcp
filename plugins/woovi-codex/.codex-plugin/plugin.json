@@ -1,0 +1,23 @@
+{
+  "name": "woovi",
+  "version": "1.0.0",
+  "description": "Consulte e gerencie cobranças, clientes e reembolsos Pix no sandbox da Woovi.",
+  "author": {
+    "name": "Diogo Vieira dos Santos"
+  },
+  "repository": "https://github.com/dealni/woovi-mcp",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Woovi Sandbox",
+    "shortDescription": "Pix no sandbox da Woovi",
+    "developerName": "Diogo Vieira dos Santos",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Liste as contas de teste da Woovi disponíveis."
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "woovi-plugins",
+  "owner": {
+    "name": "Diogo Vieira dos Santos"
+  },
+  "plugins": [
+    {
+      "name": "woovi",
+      "source": "./plugins/woovi-claude",
+      "description": "Consulte e gerencie cobranças, clientes e reembolsos Pix no sandbox da Woovi."
+    }
+  ],
+  "metadata": {
+    "description": "Conector remoto para operações Pix no sandbox da Woovi."
+  }
+}
