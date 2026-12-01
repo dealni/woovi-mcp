@@ -136,7 +136,7 @@ export function installLocalOAuth(app: express.Express, resource: URL, env: Node
       }, now() + 300);
       db.prepare('UPDATE clients SET touched=? WHERE id=?').run(now(), client.client_id);
       res.cookie(cookie, nonce, { ...cookieOptions, maxAge: 300_000 });
-      res.set({ 'Content-Security-Policy': `default-src 'none'; form-action 'self' ${new URL(params.redirectUri).origin}; frame-ancestors 'none'; base-uri 'none'`, 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
+      res.set({ 'Content-Security-Policy': `default-src 'none'; form-action 'self' ${new URL(params.redirectUri).origin}; frame-ancestors 'none'; base-uri 'none'`, 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
       res.type('html').send(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autorizar o Woovi MCP</title><main>
 <h1>Autorizar acesso ao sandbox Woovi</h1><p>O cliente <strong>${escape(client.client_name || client.client_id)}</strong> pede acesso a consultas, cobranças e reembolsos das contas configuradas.</p>
 <p>Confira o endereço que receberá a autorização: <code>${escape(params.redirectUri)}</code>.</p>

@@ -28,11 +28,12 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   }
   let port = await listen();
   function send(method: string, path: string, data = '', headers: Record<string, string> = {}) {
-    return new Promise<{status: number; location: string; cookie: string; body: string}>((resolve, reject) => {
+    return new Promise<{status: number; location: string; cookie: string; body: string; policy?: string; csp?: string}>((resolve, reject) => {
       const req = request({ method, hostname: '127.0.0.1', port, path,
         headers: { Host: 'pix.example', 'Content-Type': 'application/x-www-form-urlencoded', ...headers } }, res => {
         let body = '';
         res.setEncoding('utf8').on('data', x => { body += x; }).on('end', () => resolve({
+          policy: res.headers['referrer-policy'] as string, csp: res.headers['content-security-policy'] as string,
           status: res.statusCode!, location: res.headers.location || '', cookie: res.headers['set-cookie']?.[0].split(';')[0] || '', body,
         }));
       });
@@ -56,6 +57,8 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   assert.match((await authorize('https://errado.example/mcp')).location, /error=invalid_target/);
   const prompt = await authorize();
   assert.equal(prompt.status, 200);
+  assert.equal(prompt.policy, 'same-origin');
+  assert.ok(prompt.csp?.includes("form-action 'self' https://client.example;"));
   const nonce = prompt.cookie.split('=')[1];
   assert.ok(prompt.body.includes(nonce));
   const confirm = (password: string, cookie: string) => send('POST', '/oauth/consent', form({ nonce, password }),
@@ -64,6 +67,7 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   assert.equal((await confirm('invalida', prompt.cookie)).status, 403);
   const consent = await confirm('teste', prompt.cookie);
   assert.equal(consent.status, 303);
+  assert.equal(consent.policy, 'no-referrer');
   const location = new URL(consent.location);
   assert.equal(location.origin, 'https://client.example');
   assert.equal(location.searchParams.get('state'), 'teste-state');
