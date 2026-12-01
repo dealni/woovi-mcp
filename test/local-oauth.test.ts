@@ -87,4 +87,14 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   assert.equal(refreshed.status, 200);
   assert.equal((await refresh(refresh_token)).status, 400);
   assert.equal((await use(JSON.parse(refreshed.body).access_token)).status, 401);
+  const secondPrompt = await authorize();
+  const secondConsent = await send('POST', '/oauth/consent', form({ nonce: secondPrompt.cookie.split('=')[1], password: 'teste' }),
+    { Origin: 'https://pix.example', Cookie: secondPrompt.cookie });
+  const secondCode = new URL(secondConsent.location).searchParams.get('code')!;
+  const secondTokens = await send('POST', '/token', form({ client_id: id, code: secondCode, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirect }));
+  const session = JSON.parse(secondTokens.body);
+  assert.equal((await use(session.access_token)).status, 405);
+  assert.equal((await send('POST', '/revoke', form({ client_id: id, token: session.access_token }))).status, 200);
+  assert.equal((await use(session.access_token)).status, 401);
+  assert.equal((await refresh(session.refresh_token)).status, 400);
 });
