@@ -28,4 +28,4 @@ A terceira opção é `WOOVI_ACCOUNTS_DIR`, um caminho absoluto para um diretór
 
 ## Consultar uma conta de produção no Mac
 
-Crie na Woovi uma aplicação da empresa com acesso de leitura a contas, cobranças e transações. Salve o AppID em um arquivo privado do seu usuário (modo 0600), fora do repositório. Abra uma conexão MCP local por stdio com `node dist/index.js --producao-leitura /caminho/privado/empresa.appid`. Esse processo consulta a API de produção pelas ferramentas `get_balance`, `get_charge`, `list_charges` e `get_transactions`. O serviço HTTP do desafio continua no sandbox.
+Crie na Woovi uma aplicação da empresa com acesso de leitura a contas, cobranças e transações. Salve o AppID em um arquivo privado do seu usuário (modo 0600), fora do repositório. Abra uma conexão MCP local por stdio com `node dist/index.js --producao-leitura /caminho/privado/empresa.appid`. Esse processo consulta a API de produção pelas ferramentas `get_balance`, `get_charge`, `list_charges` e `get_transactions`. O transporte HTTP opera no sandbox.

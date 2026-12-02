@@ -7,7 +7,9 @@ A implantação usa um processo Node na VPS de apps. O serviço escuta em loopba
 Na cópia de trabalho, execute a suíte e crie um pacote de execução com o código compilado e o lockfile. O exemplo usa um identificador por data. O servidor deve receber cada versão em um diretório novo.
 
 ```sh
-npm ci && npm run check && npm test && npm run build
+set -e
+npm ci --ignore-scripts
+CI=1 npm run check:all
 release_id=$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p .artifacts/releases
 tar -czf ".artifacts/releases/woovi-mcp-$release_id.tgz" dist infra docs scripts/autorizar-woovi.mjs scripts/configurar-operador.mjs .env.example package.json package-lock.json
@@ -38,11 +40,9 @@ release_dir="/opt/woovi-mcp/releases/$release_id"
 
 Na primeira instalação, crie `/etc/woovi-mcp/service.env` com permissão `0600` e proprietário root (systemd lê esse arquivo). Preencha com um editor no servidor. Nas atualizações, preserve o arquivo. As variáveis obrigatórias constam em [.env.example](../.env.example) e no [guia HTTP e OAuth](http.md). Use o hostname final em `MCP_PUBLIC_URL`, o mesmo valor na audiência emitida pelo provedor e `MCP_PORT=3931` nesta configuração. Mantenha os segredos fora do pacote e dos argumentos de processos.
 
-Para o login de um único operador no próprio serviço, configure `MCP_OAUTH_MODE=local` e `MCP_OAUTH_DATABASE=/var/lib/woovi-mcp/oauth.sqlite` no arquivo de ambiente. O systemd mantém esse diretório gravável para o processo. Gere a senha e o arquivo de hash em uma instalação nova com `node scripts/configurar-operador.mjs /etc/woovi-mcp/operador.senha /etc/woovi-mcp/operador.env`. O operador usa a senha para autorizar o assistente. O serviço carrega o arquivo de hash. Inclua o banco OAuth e a configuração na rotina de backup privada.
+Para autenticar um único operador no próprio serviço, siga o [guia de login local](oauth-local.md). Gere a senha na primeira instalação, a partir do diretório da release. Inclua o banco OAuth e a configuração na rotina de backup privada.
 
-Para iniciar o conector enquanto aguarda o cadastro de sandbox, habilite `MCP_ALLOW_UNCONFIGURED=true`. Após obter o AppID de teste, configure `WOOVI_APP_ID` em `/etc/woovi-mcp/service.env`, retire a opção de início sem conta e reinicie `woovi-mcp.service`. Verifique `list_accounts` e `get_balance` em uma conexão autorizada. [Cadastro no sandbox da Woovi](https://developers.woovi.com/docs/test-environment)
-
-Para credenciais em arquivos, use um diretório privado independente da release, por exemplo `/var/lib/woovi-mcp/contas`. Configure `WOOVI_ACCOUNTS_DIR` e instale o diretório com proprietário `woovi-mcp:woovi-mcp` e modo `0700`; cada arquivo `<alias>.appid` deve pertencer ao mesmo usuário e ter modo `0600`. O serviço precisa apenas ler os arquivos. Guarde as credenciais de administração e de concessão OAuth do integrador fora do ambiente da unidade. [Configuração das contas](contas.md)
+Para publicar enquanto aguarda o AppID ou usar credenciais em arquivos, siga o [guia de contas](contas.md). Na VPS, aplique as variáveis em `/etc/woovi-mcp/service.env` e reinicie `woovi-mcp.service` após alterá-las. Para `WOOVI_ACCOUNTS_DIR`, use um diretório privado fora da release, como `/var/lib/woovi-mcp/contas`, com proprietário `woovi-mcp:woovi-mcp`. Guarde as credenciais de administração e de concessão OAuth do integrador fora do ambiente da unidade.
 
 Configure a verificação de webhook por conta antes de cadastrar o callback no sandbox. Use os parâmetros de assinatura descritos no [guia de webhooks](webhooks.md). Guarde uma cópia privada do arquivo de ambiente e das credenciais de cada conta com as rotinas operacionais do servidor.
 

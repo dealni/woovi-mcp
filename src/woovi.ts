@@ -136,19 +136,29 @@ function checkedPageInfo(raw: Fields, skip: unknown, limit: unknown = 100): Fiel
   return info;
 }
 
+function hasProjectedValue(fields: Fields): boolean {
+  return Object.values(fields).some(value => !isObject(value) || hasProjectedValue(value));
+}
+
 function list(raw: Fields, key: string, map: (item: Fields) => Fields, input: Fields): Fields {
   const page = checkedPageInfo(raw, input.skip, input.limit);
   const items = raw[key];
+  if (!Array.isArray(items) && key !== "customers") throw invalidResponse();
   // O exemplo do Redoc representa um único cliente como customers.customer.
-  const records = (Array.isArray(items) ? items : [items]).map(item => {
-    const value = object(item);
-    return key === "customers" && isObject(value.customer) ? value.customer : value;
-  });
-  const needle = typeof input.search === "string" ? input.search.toLocaleLowerCase("pt-BR") : undefined;
-  const matches = needle ? records.filter(item => [item.name, item.email, item.correlationID]
-    .some(field => typeof field === "string" && field.toLocaleLowerCase("pt-BR").includes(needle))) : records;
+  const records = Array.isArray(items) ? items : [items];
   if (records.length > Number(page.limit) || (page.hasNextPage && !records.length)) throw invalidResponse();
-  return { [key]: matches.map(map), pageInfo: scalars(page, ["skip", "limit", "hasNextPage", "hasPreviousPage", "totalCount"]) };
+
+  const needle = typeof input.search === "string" ? input.search.toLocaleLowerCase("pt-BR") : undefined;
+  const matches: Fields[] = [];
+  for (const item of records) {
+    const value = object(item);
+    const record = key === "customers" && isObject(value.customer) ? value.customer : value;
+    const projected = map(record);
+    if (!hasProjectedValue(projected)) throw invalidResponse();
+    if (!needle || [record.name, record.email, record.correlationID].some(field =>
+      typeof field === "string" && field.toLocaleLowerCase("pt-BR").includes(needle))) matches.push(projected);
+  }
+  return { [key]: matches, pageInfo: scalars(page, ["skip", "limit", "hasNextPage", "hasPreviousPage", "totalCount"]) };
 }
 
 function paymentReceipt(raw: unknown, input: Fields): Fields {

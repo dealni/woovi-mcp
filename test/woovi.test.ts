@@ -252,6 +252,32 @@ test("a página devolvida deve corresponder à solicitada e não pode conter fal
   }
 });
 
+test("exige listas para cobranças e transações e aceita o cliente único no envelope", async () => {
+  for (const [tool, field] of [["list_charges", "charges"], ["get_transactions", "transactions"]] as const) {
+    const client = new WooviClient({ appId, fetch: async () => Response.json({ [field]: {}, pageInfo }) });
+    await assert.rejects(client.call(tool, {}), err => err instanceof WooviError && err.code === "INVALID_RESPONSE");
+  }
+  for (const customers of [person, { customer: person }, [person], [{ customer: person }]]) {
+    const client = new WooviClient({ appId, fetch: async () => Response.json({ customers, pageInfo }) });
+    assert.deepEqual((await client.call("list_customers", {})).customers, [{ ...person, taxID: "***0000" }]);
+  }
+});
+
+test("recusa registros vazios, inclusive antes de filtrar clientes", async () => {
+  for (const customers of [{}, { customer: {} }, [{ customer: {} }], { unknown: "valor" }]) {
+    const client = new WooviClient({ appId, fetch: async () => Response.json({ customers, pageInfo }) });
+    for (const input of [{}, { search: "exemplo" }]) {
+      await assert.rejects(client.call("list_customers", input), err => err instanceof WooviError && err.code === "INVALID_RESPONSE");
+    }
+  }
+  for (const [tool, field] of [["list_charges", "charges"], ["get_transactions", "transactions"]] as const) {
+    for (const record of [{}, { customer: {} }, { charge: { customer: { unknown: true } } }, { payer: {} }]) {
+      const client = new WooviClient({ appId, fetch: async () => Response.json({ [field]: [record], pageInfo }) });
+      await assert.rejects(client.call(tool, {}), err => err instanceof WooviError && err.code === "INVALID_RESPONSE");
+    }
+  }
+});
+
 test("listagens recusam páginas maiores que o limite solicitado", async () => {
   for (const [tool, field] of [
     ["list_charges", "charges"], ["list_customers", "customers"], ["get_transactions", "transactions"],

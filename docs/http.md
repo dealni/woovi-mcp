@@ -21,7 +21,7 @@ MCP_PORT=3931
 
 ## Iniciar e conferir a descoberta
 
-Depois de instalar as dependências e compilar o projeto, execute `npm run start:http`. O processo escuta somente em `127.0.0.1`. Para disponibilizá-lo a um assistente web, configure um proxy HTTPS na porta pública 443 que encaminhe `/mcp`, `/.well-known/oauth-protected-resource` (com e sem o sufixo `/mcp`), `/events` e `/webhooks/woovi/<alias>` ao processo, com transmissão imediata das respostas SSE. Preserve os cabeçalhos `Host` com o domínio público e `Authorization`. As chamadas ao MCP dos assistentes são servidor a servidor. Em `/mcp`, `/events` e na tela de consentimento, o servidor aceita a própria origem pública. O navegador pode descobrir os metadados OAuth, registrar o cliente e trocar o código a partir da origem do assistente. [OAuth para clientes de navegador](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.6)
+Depois de instalar as dependências e compilar o projeto, execute `npm run start:http`. O processo escuta somente em `127.0.0.1`. Para disponibilizá-lo a um assistente web, configure um proxy HTTPS na porta pública 443 que encaminhe `/mcp`, `/.well-known/oauth-protected-resource` (com e sem o sufixo `/mcp`), `/events` e `/webhooks/woovi/<alias>` ao processo, com transmissão imediata das respostas SSE. Com o login local, encaminhe o hostname inteiro ao serviço para incluir a descoberta do emissor, o consentimento e os endpoints OAuth. Preserve os cabeçalhos `Host` com o domínio público e `Authorization`. As chamadas ao MCP dos assistentes são servidor a servidor. Em `/mcp`, `/events` e na tela de consentimento, o servidor aceita a própria origem pública. O navegador pode descobrir os metadados OAuth, registrar o cliente e trocar o código a partir da origem do assistente. [OAuth para clientes de navegador](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.6)
 
 ```sh
 curl -i https://pix.seudominio.com.br/mcp
@@ -34,20 +34,12 @@ A primeira chamada deve retornar `401` e o cabeçalho `WWW-Authenticate` com `re
 
 ## Adicionar a conexão
 
-| Assistente | Configuração |
-| --- | --- |
-| ChatGPT web | Em **Plugins → + → Adicionar servidor MCP personalizado**, insira a URL de `MCP_PUBLIC_URL`, escolha OAuth e conclua a autorização e a descoberta das ferramentas. As permissões dependem do workspace Business, Enterprise ou Edu. [Ajuda da OpenAI](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
-| Claude web | Em **Personalizar → Conectores**, adicione um conector personalizado com a URL pública. Conecte a conta, autorize e ative o conector na conversa. O Claude exige HTTPS público na porta 443. [Ajuda da Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
-| Google Gemini | Na web, em **Connected Apps → Custom apps**, informe a URL. Em **Advanced features**, preencha as credenciais OAuth se usar um cliente pré-cadastrado. O Google restringe a conexão a contas pessoais elegíveis nos EUA, em inglês, com histórico ativado e titular maior de 18 anos. [Ajuda do Google](https://support.google.com/gemini/answer/17209137) |
+Siga o [guia do seu assistente](plataformas.md#chatgpt-claude-e-gemini) usando a URL de `MCP_PUBLIC_URL`. Após o login, consulte o saldo e compare com o painel do mesmo sandbox.
 
-Depois de autorizar, selecione a conexão e peça “Consulte meu saldo de sandbox e informe o valor em reais”. Compare com o painel do mesmo sandbox. A interface de cada assistente decide quais recursos e prompts MCP exibe. O catálogo de ferramentas também permite executar as consultas diretamente.
-
-Se uma chamada resultar em `401`, confira a assinatura, a validade, o tipo do JWT e os valores de emissor, audiência e operador. Um `403 insufficient_scope` exige autorizar o escopo `woovi:sandbox` no provedor. Uma recusa de origem ou host indica que o proxy ou o cliente enviou um valor diferente do domínio configurado.
+Em caso de `401` com login local, renove o token ou autorize o cliente novamente. Com emissor externo, confira a assinatura, a validade, o tipo do JWT e os valores de emissor, audiência e operador. Um `403 insufficient_scope` exige autorizar o escopo `woovi:sandbox` no provedor. Uma recusa de origem ou host indica que o proxy ou o cliente enviou um valor diferente do domínio configurado.
 
 ## Acompanhar pagamentos
 
-Cadastre no painel de sandbox o destino `https://pix.seudominio.com.br/webhooks/woovi/<alias>`. Use um valor secreto exclusivo para o cabeçalho `Authorization` do webhook dessa conta e configure o mesmo valor em `WOOVI_WEBHOOK_TOKENS_JSON`. O servidor confere esse cabeçalho e a assinatura RSA da Woovi sobre o corpo original. Um webhook válido alimenta os assinantes da conta no mesmo processo e invalida o cache dela.
+O [guia de webhooks](webhooks.md) descreve o cadastro por conta, a verificação da assinatura e a assinatura de eventos por SSE ou pelo MCP.
 
-No assistente, peça “Aguarde o próximo evento da conta default por até 30 segundos” para chamar `watch_payment_events`. O MCP envia o evento assim que chegar quando o cliente habilita progresso. Clientes HTTP também podem abrir `GET /events?account=default` com o cabeçalho `Authorization: Bearer <access_token>`. O token OAuth tem a mesma audiência e escopo usados em `/mcp`. Essa rota entrega eventos novos desde a conexão. Use as ferramentas de consulta para conferir o período em que esteve desconectado.
-
-Cada fluxo `/events` encerra em até cinco minutos ou na expiração do token, o que ocorrer primeiro. Reconecte com um token válido para continuar. No modo local, cada chamada verifica a concessão do operador no banco. Com emissor externo, cada requisição verifica o JWT assinado. Configure tokens de acesso de curta duração nesse emissor, pois um JWT já emitido pode continuar válido até sua expiração. Para interromper todas as conexões imediatamente, pare o processo.
+O fluxo SSE termina na expiração do token ou após cinco minutos, o que ocorrer primeiro. Cada conexão a `/events` verifica a concessão do operador no banco local ou valida o JWT do emissor externo. Use tokens de curta duração no emissor externo, pois um JWT já emitido pode continuar válido até sua expiração. Para encerrar imediatamente todas as conexões, pare o processo.

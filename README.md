@@ -4,13 +4,7 @@ Consulte o saldo de uma conta de teste da Woovi, crie cobranças Pix e acompanhe
 
 ## Conector publicado
 
-Codex e Claude Code instalam o plugin direto do GitHub. O Antigravity tem um pacote para download. [Instalar na sua plataforma](docs/plataformas.md)
-
-Para conectar ChatGPT, Claude ou Gemini, use a URL abaixo com OAuth. A autorização pede a senha do operador da instância. Depois do login, peça **“Liste minhas contas de teste da Woovi”**. O assistente usa `list_accounts`. Se aparecer uma conta, peça o saldo dela em reais. Se a lista vier vazia, a conexão com o MCP funcionou e o operador ainda precisa vincular um AppID do sandbox.
-
-```text
-https://woovi-mcp.diogovieira.com.br/mcp
-```
+Instale o plugin no Codex, Claude Code ou Antigravity, ou adicione o conector HTTPS com OAuth no ChatGPT, Claude ou Gemini. Depois de autorizar com a senha do operador, peça “Liste minhas contas de teste da Woovi”. Selecione o alias retornado para consultar o saldo. [Instalação, URL e verificação por plataforma](docs/plataformas.md)
 
 ## Experimente sem credenciais
 
@@ -25,11 +19,11 @@ A instalação compila o servidor. A demonstração usa um cliente MCP por stdio
 
 ## Configurar sua própria instância
 
-Depois de clonar o repositório, use Node.js 22.16 ou posterior e execute `npm ci` na raiz. Esse comando instala as dependências e compila o servidor em `dist/`.
+Após a instalação local descrita acima, configure o acesso ao sandbox.
 
 1. Cadastre-se no sandbox, gere um **AppID de testes** e habilite as permissões das operações que deseja usar. [Acesso ao sandbox](https://developers.woovi.com/docs/test-environment) · [Guia de AppID](https://developers.woovi.com/docs/apis/api-getting-started)
 2. Na raiz do projeto, execute `cp -n .env.example .env` e preencha `WOOVI_APP_ID` no arquivo `.env`. O endereço padrão é `https://api.woovi-sandbox.com`. O cliente restringe as chamadas ao sandbox.
-3. Para Claude Desktop, Claude Code, Codex ou Antigravity, execute `node scripts/configurar-clientes.mjs` e siga o [guia da sua plataforma](docs/plataformas.md). O assistente abre o processo por stdio. Para iniciá-lo manualmente, use `node dist/index.js`. Ele aguarda mensagens JSON-RPC na entrada padrão.
+3. Para Claude Desktop, Claude Code, Codex ou Antigravity, gere a configuração conforme o [guia do servidor local](docs/plataformas.md#executar-o-servidor-no-seu-computador). O assistente abre o processo por stdio. Para iniciá-lo manualmente, use `node dist/index.js`. Ele aguarda mensagens JSON-RPC na entrada padrão.
 4. Para ChatGPT, Claude ou Gemini na web, configure o endereço HTTPS público e o emissor OAuth e inicie com `npm run start:http`. Um operador autenticado pode selecionar entre as contas de teste configuradas na instância. [Configuração do serviço HTTP](docs/http.md)
 
 ## Pedidos para o assistente
@@ -64,7 +58,8 @@ flowchart LR
   local["Assistente local"] -->|stdio| mcp["Servidor MCP · validação Zod"]
   web["Assistente web"] -->|HTTPS e token OAuth| http["Proxy TLS e transporte HTTP"]
   http --> mcp
-  http -->|Chaves públicas| auth["Emissor OAuth"]
+  http -->|Token opaco no modo local| db["SQLite do operador"]
+  http -->|JWT no modo externo| auth["Chaves públicas do emissor OAuth"]
   mcp -->|Operação validada| client["Cliente REST Woovi"]
   client -->|HTTPS e AppID| sandbox["Sandbox Woovi"]
 ```
@@ -79,4 +74,4 @@ npm run check:all
 
 Os testes usam respostas controladas e exercitam os contratos do cliente REST, as ferramentas, o protocolo MCP e a autenticação HTTP. Para testar uma conta específica, conecte o assistente com seu AppID de sandbox e peça o saldo.
 
-O hook local de pre-push executa a mesma verificação. Para ativá-lo em um novo clone com Lefthook instalado, execute `lefthook install`.
+Em um novo clone com Lefthook instalado, execute `lefthook install`. No commit, os hooks verificam o diff preparado e o cabeçalho Conventional Commits. Escreva o assunto em português. No pre-push, o hook executa `npm run check:all`.
