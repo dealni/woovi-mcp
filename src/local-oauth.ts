@@ -131,13 +131,13 @@ export function installLocalOAuth(app: express.Express, resource: URL, env: Node
       if (!/^[A-Za-z0-9_-]{43}$/.test(params.codeChallenge) || (params.state?.length ?? 0) > 2048) {
         throw new InvalidRequestError('Informe um desafio PKCE S256 válido e um state de até 2048 caracteres.');
       }
+      db.prepare('UPDATE clients SET touched=? WHERE id=?').run(now(), client.client_id);
       prune();
       const nonce = random();
       save(nonce, 'consent', {
         client: client.client_id, redirect: params.redirectUri, state: params.state,
         challenge: params.codeChallenge, family: random(),
       }, now() + 300);
-      db.prepare('UPDATE clients SET touched=? WHERE id=?').run(now(), client.client_id);
       res.cookie(cookie, nonce, { ...cookieOptions, maxAge: 300_000 });
       res.set({ 'Content-Security-Policy': `default-src 'none'; form-action 'self' ${new URL(params.redirectUri).origin}; frame-ancestors 'none'; base-uri 'none'`, 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
       res.type('html').send(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autorizar o Woovi MCP</title><main>

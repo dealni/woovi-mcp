@@ -155,13 +155,33 @@ test("consulta individual do estorno aceita pixTransactionRefund e explicita sit
 test("consulta situação do estorno da cobrança pelo identificador exato", async () => {
   const record = { correlationID: "r-1", refundId: "n-1", status: "CONFIRMED", value: 250 };
   const client = new WooviClient({ appId, fetch: async url => {
-    assert.equal(new URL(String(url)).pathname, "/api/v1/charge/pedido%2F1/refund");
+    const path = new URL(String(url)).pathname;
+    if (path === "/api/v1/refund/inexistente") return new Response(null, { status: 404 });
+    assert.equal(path, "/api/v1/charge/pedido%2F1/refund");
     return Response.json({ refunds: [{ correlationID: "outro", status: "REJECTED" }, record] });
   } });
   for (const id of ["n-1", "r-1"]) {
     assert.deepEqual(await client.call("get_refund", { id, chargeCorrelationID: "pedido/1" }), { refund: record });
   }
   await assert.rejects(client.call("get_refund", { id: "inexistente", chargeCorrelationID: "pedido/1" }),
+    err => err instanceof WooviError && err.code === "NOT_FOUND");
+});
+
+test("resolve o ID global do estorno e confere se ele pertence à cobrança", async () => {
+  const id = "UmVmdW5kOjEyMw==";
+  const record = { correlationID: "r-1", status: "CONFIRMED", value: 250 };
+  const other = { ...record, correlationID: "r-2" };
+  const client = new WooviClient({ appId, fetch: async url => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/api/v1/refund/" + encodeURIComponent(id)) {
+      return Response.json({ pixTransactionRefund: { correlationID: "r-1", value: 250 } });
+    }
+    if (path === "/api/v1/charge/pedido-1/refund") return Response.json({ refunds: [other, record] });
+    if (path === "/api/v1/charge/pedido-2/refund") return Response.json({ refunds: [other] });
+    throw new Error("Rota inesperada");
+  } });
+  assert.deepEqual(await client.call("get_refund", { id, chargeCorrelationID: "pedido-1" }), { refund: record });
+  await assert.rejects(client.call("get_refund", { id, chargeCorrelationID: "pedido-2" }),
     err => err instanceof WooviError && err.code === "NOT_FOUND");
 });
 
@@ -229,6 +249,17 @@ test("a página devolvida deve corresponder à solicitada e não pode conter fal
     const client = new WooviClient({ appId, fetch: async () => Response.json({ charges: [], pageInfo: info }) });
     await assert.rejects(client.call("list_charges", { skip: 10 }), err => err instanceof WooviError &&
       ["INVALID_RESPONSE", "INCOMPLETE_PAGE"].includes(err.code) && !err.message.includes(appId));
+  }
+});
+
+test("listagens recusam páginas maiores que o limite solicitado", async () => {
+  for (const [tool, field] of [
+    ["list_charges", "charges"], ["list_customers", "customers"], ["get_transactions", "transactions"],
+  ] as const) {
+    const client = new WooviClient({ appId, fetch: async () => Response.json({
+      [field]: [{}, {}], pageInfo: { ...pageInfo, limit: 2 },
+    }) });
+    await assert.rejects(client.call(tool, { limit: 1 }), err => err instanceof WooviError && err.code === "INVALID_RESPONSE");
   }
 });
 

@@ -21,7 +21,7 @@ export const catalog = {
     endpoint: 'GET /api/v1/charge', example: { status: 'COMPLETED', limit: 10, skip: 0 },
   },
   create_customer: {
-    description: 'Cadastra um cliente no sandbox pelo nome e ao menos um documento, e-mail ou telefone. O correlationID permite consultar seu histórico de cobranças.',
+    description: 'Cadastra um cliente no sandbox pelo nome e ao menos um documento, e-mail ou telefone. Informe um correlationID para consultar o cadastro e suas cobranças depois. Se o cadastro ficar sem confirmação e você só tiver nome e contato, confira o cliente no painel da Woovi antes de repetir.',
     endpoint: 'POST /api/v1/customer', example: { name: 'Cliente de teste', taxID: '52998224725', correlationID: 'cliente-7' },
   },
   get_customer: {

@@ -1,6 +1,6 @@
 # Woovi Sandbox MCP
 
-Consulte o saldo de uma conta de teste da Woovi, crie cobranças Pix e acompanhe reembolsos pelo seu assistente. O projeto usa TypeScript e o SDK oficial do MCP. Os clientes locais e os conectores web acessam o mesmo catálogo.
+Consulte o saldo de uma conta de teste da Woovi, crie cobranças Pix e acompanhe reembolsos pelo seu assistente. O projeto usa TypeScript e o SDK oficial do MCP. No sandbox, os clientes locais e web usam o mesmo catálogo. No Mac, o perfil de produção permite consultar saldo, buscar uma cobrança, listar cobranças e listar transações. [Configurar o acesso de leitura](docs/contas.md#consultar-uma-conta-de-produção-no-mac)
 
 ## Conector publicado
 
@@ -24,6 +24,8 @@ npm run demo
 A instalação compila o servidor. A demonstração usa um cliente MCP por stdio e respostas fictícias da API, o que permite verificar o protocolo sem movimentar uma conta. [Demonstração e evidência visual](docs/demo/README.md)
 
 ## Configurar sua própria instância
+
+Depois de clonar o repositório, use Node.js 22.16 ou posterior e execute `npm ci` na raiz. Esse comando instala as dependências e compila o servidor em `dist/`.
 
 1. Cadastre-se no sandbox, gere um **AppID de testes** e habilite as permissões das operações que deseja usar. [Acesso ao sandbox](https://developers.woovi.com/docs/test-environment) · [Guia de AppID](https://developers.woovi.com/docs/apis/api-getting-started)
 2. Na raiz do projeto, execute `cp -n .env.example .env` e preencha `WOOVI_APP_ID` no arquivo `.env`. O endereço padrão é `https://api.woovi-sandbox.com`. O cliente restringe as chamadas ao sandbox.

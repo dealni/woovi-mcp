@@ -117,18 +117,27 @@ function refund(raw: Fields): Fields {
   return { status: "UNKNOWN", ...scalars(raw, ["id", "correlationID", "transactionID", "endToEndId", "value", "status", "time", "createdAt", "refundId", "returnIdentification"]) };
 }
 
-function checkedPageInfo(raw: Fields, skip: unknown): Fields {
+function individualRefund(raw: Fields): Fields {
+  const record = object(raw.pixTransactionRefund ?? raw.refund);
+  // A consulta por ID global pode retornar só o correlationID e o identificador Pix.
+  const hasReference = [record.correlationID, record.refundId, record.id].some(id => typeof id === "string" && id.length > 0);
+  if (!Number.isSafeInteger(record.value) || !hasReference) throw invalidResponse();
+  return record;
+}
+
+function checkedPageInfo(raw: Fields, skip: unknown, limit: unknown = 100): Fields {
   const info = object(raw.pageInfo);
   if (info.errors !== undefined && (!Array.isArray(info.errors) || info.errors.length > 0)) {
     throw new WooviError("A Woovi informou uma falha na paginação. Repita a consulta a partir da mesma página.", "INCOMPLETE_PAGE");
   }
   if (typeof info.hasNextPage !== "boolean" || info.skip !== (skip ?? 0) ||
-      !Number.isSafeInteger(info.limit) || Number(info.limit) < 1 ||
+      !Number.isSafeInteger(info.limit) || Number(info.limit) < 1 || Number(info.limit) > Number(limit) ||
       !Number.isSafeInteger(Number(info.skip) + Number(info.limit))) throw invalidResponse();
   return info;
 }
 
 function list(raw: Fields, key: string, map: (item: Fields) => Fields, input: Fields): Fields {
+  const page = checkedPageInfo(raw, input.skip, input.limit);
   const items = raw[key];
   // O exemplo do Redoc representa um único cliente como customers.customer.
   const records = (Array.isArray(items) ? items : [items]).map(item => {
@@ -138,7 +147,6 @@ function list(raw: Fields, key: string, map: (item: Fields) => Fields, input: Fi
   const needle = typeof input.search === "string" ? input.search.toLocaleLowerCase("pt-BR") : undefined;
   const matches = needle ? records.filter(item => [item.name, item.email, item.correlationID]
     .some(field => typeof field === "string" && field.toLocaleLowerCase("pt-BR").includes(needle))) : records;
-  const page = checkedPageInfo(raw, input.skip);
   if (records.length > Number(page.limit) || (page.hasNextPage && !records.length)) throw invalidResponse();
   return { [key]: matches.map(map), pageInfo: scalars(page, ["skip", "limit", "hasNextPage", "hasPreviousPage", "totalCount"]) };
 }
@@ -187,22 +195,7 @@ function project(tool: ToolName, raw: Fields, input: Fields): Fields {
     case "list_customers": return list(raw, "customers", customer, input);
     case "get_transactions": return list(raw, "transactions", transaction, input);
     case "create_refund": return { refund: refund(paymentReceipt(raw.refund, input)) };
-    case "get_refund": {
-      if (!input.chargeCorrelationID) {
-        const record = object(raw.pixTransactionRefund ?? raw.refund);
-        // A consulta por ID global pode retornar só o correlationID e o identificador Pix.
-        const hasReference = [record.correlationID, record.refundId, record.id].some(id => typeof id === "string" && id.length > 0);
-        if (!Number.isSafeInteger(record.value) || !hasReference) {
-          throw invalidResponse();
-        }
-        return { refund: refund(record) };
-      }
-      if (!Array.isArray(raw.refunds)) throw invalidResponse();
-      const match = raw.refunds.map(object).find(item =>
-        item.correlationID === input.id || item.refundId === input.id || item.id === input.id);
-      if (!match) throw new WooviError("Estorno não encontrado na cobrança informada.", "NOT_FOUND", 404);
-      return { refund: refund(match) };
-    }
+    case "get_refund": return { refund: refund(individualRefund(raw)) };
     default: throw invalidResponse();
   }
 }
@@ -231,7 +224,7 @@ function httpError(status: number, wait: number | undefined, write: boolean): Wo
 }
 
 function uncertainWrite(): WooviError {
-  return new WooviError("A gravação ficou sem confirmação. Consulte a cobrança, o cliente ou o estorno pelo identificador original antes de repetir.", "WRITE_UNCONFIRMED");
+  return new WooviError("A gravação ficou sem confirmação. Confira o registro na Woovi antes de repetir. Use o identificador original, se disponível.", "WRITE_UNCONFIRMED");
 }
 
 export function validateSandboxUrl(baseUrl?: string): void {
@@ -266,11 +259,36 @@ export class WooviClient {
     }
     const input = parseInput(name, rawInput);
     const spec = requestFor(name, input);
-    const result = name === "get_balance" ? await this.#balance(spec) :
-      project(name, await this.#request(name, spec), input);
+    let result: Fields;
+    if (name === "get_balance") {
+      result = await this.#balance(spec);
+    } else if (name === "get_refund" && input.chargeCorrelationID) {
+      result = await this.#chargeRefund(spec, input);
+    } else {
+      result = project(name, await this.#request(name, spec), input);
+    }
     // A Woovi também pode ecoar o AppID em um campo de texto permitido.
     return JSON.parse(JSON.stringify(result, (_key: string, value: unknown) =>
       typeof value === "string" ? value.replaceAll(this.#appId, "[redigido]") : value)) as Fields;
+  }
+
+  async #chargeRefund(spec: RequestSpec, input: Fields): Promise<Fields> {
+    const raw = await this.#request("get_refund", spec);
+    if (!Array.isArray(raw.refunds)) throw invalidResponse();
+    const refunds = raw.refunds.map(object);
+    const direct = refunds.find(item => [item.correlationID, item.refundId, item.id, item.globalID].includes(input.id));
+    if (direct) return { refund: refund(direct) };
+
+    // A lista da cobrança pode omitir o ID global. Resolva-o e confirme a referência na própria lista.
+    if (refunds.length) {
+      const lookup = { id: input.id };
+      const details = await this.#request("get_refund", requestFor("get_refund", lookup));
+      const resolved = individualRefund(details);
+      const match = refunds.find(item => ["correlationID", "refundId", "id"].some(key =>
+        typeof resolved[key] === "string" && resolved[key] !== "" && item[key] === resolved[key]));
+      if (match) return { refund: refund(match) };
+    }
+    throw new WooviError("Estorno não encontrado na cobrança informada.", "NOT_FOUND", 404);
   }
 
   async #balance(spec: RequestSpec): Promise<Fields> {

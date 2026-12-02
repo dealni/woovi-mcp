@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { httpConfig } from '../src/auth.js';
 import { createHttpApp } from '../src/http.js';
 
@@ -95,7 +96,12 @@ test('OAuth local exige consentimento, PKCE e cliente correto, persiste, rotacio
   assert.equal(refreshed.status, 200);
   assert.equal((await refresh(refresh_token)).status, 400);
   assert.equal((await use(JSON.parse(refreshed.body).access_token)).status, 401);
+  // Um cliente já cadastrado volta após o intervalo de limpeza e faz um novo login.
+  const database = new DatabaseSync(env.MCP_OAUTH_DATABASE);
+  database.prepare('UPDATE clients SET touched = 0 WHERE id = ?').run(id);
+  database.close();
   const secondPrompt = await authorize();
+  assert.equal(secondPrompt.status, 200);
   const secondConsent = await send('POST', '/oauth/consent', form({ nonce: secondPrompt.cookie.split('=')[1], password: 'teste' }),
     { Origin: 'https://pix.example', Cookie: secondPrompt.cookie });
   const secondCode = new URL(secondConsent.location).searchParams.get('code')!;
