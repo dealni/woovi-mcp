@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { catalog } from './catalog.js';
-import { accountParameter, schemas, type ToolName } from './schemas.js';
+import { sandboxInputSchema, type ToolName } from './schemas.js';
 import { WooviError } from './woovi.js';
 import type { Accounts } from './accounts.js';
 
@@ -69,7 +69,7 @@ export function registerResources(server: McpServer, accounts: Accounts) {
       description: entry.description, mimeType: 'application/json',
     }, uri => jsonResponse(uri, {
       ferramenta: name, endpoint: entry.endpoint, descricao: entry.description,
-      entrada: z.toJSONSchema(schemas[name].safeExtend({ account: accountParameter }), { io: 'input' }), exemplo: entry.example, referencia: apiReference,
+      entrada: z.toJSONSchema(sandboxInputSchema(name), { io: 'input' }), exemplo: entry.example, referencia: apiReference,
     }));
   }
   server.registerResource('webhooks', 'woovi://webhooks/schemas', {

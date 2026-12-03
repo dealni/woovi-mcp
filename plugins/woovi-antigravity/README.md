@@ -9,4 +9,4 @@ agy plugin list
 
 No Antigravity, abra **Customizations → Installed → Woovi Sandbox → MCP Servers** e escolha **Authenticate**. Pelo CLI, use **/plugin → Installed → Woovi Sandbox → Sign in**. Autorize a conexão pelo navegador com a senha do operador do MCP.
 
-Peça “Liste minhas contas de teste da Woovi”. A ferramenta `list_accounts` retorna os aliases disponíveis. Uma lista vazia indica que o operador ainda precisa vincular uma conta de sandbox.
+Peça “Qual é o saldo da minha conta de teste?”. O resultado inclui o alias consultado. Se houver mais de uma conta, indique o alias ou peça a lista para escolher. O erro `WOOVI_NOT_CONFIGURED` indica que a instância aguarda uma conta.

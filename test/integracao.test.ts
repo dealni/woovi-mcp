@@ -49,7 +49,7 @@ test('stdio atravessa servidor, cliente REST e API simulada em uma cobrança e n
     const [content] = contents;
     assert.ok(content && 'text' in content);
     const resource = JSON.parse(content.text);
-    assert.deepEqual(balance.structuredContent, { data: resource });
+    assert.deepEqual(balance.structuredContent, { account: 'default', data: resource });
     assert.equal(resource.balance.available, 12540);
     assert.equal(resource.balance.total, 13140);
     assert.equal(resource.currency, 'BRL');

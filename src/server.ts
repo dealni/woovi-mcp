@@ -6,10 +6,11 @@ import { registerAnalytics } from './analytics.js';
 import { registerEventTool } from './webhooks.js';
 import { catalog } from './catalog.js';
 import { registerResources } from './resources.js';
-import { accountParameter, identifier, schemas, type ToolName } from './schemas.js';
+import { identifier, sandboxInputSchema, schemas, type ToolName } from './schemas.js';
 import { productionReadTools, WooviError, type WooviClient } from './woovi.js';
 
 const outputSchema = z.object({ data: z.record(z.string(), z.unknown()) });
+const balanceOutputSchema = outputSchema.extend({ account: z.string() });
 const expectedPayments = z.array(z.strictObject({
   correlationID: identifier,
   value: z.number().int().positive(),
@@ -41,7 +42,7 @@ function registerPrompts(server: McpServer, accounts: Accounts) {
     return [
       'Prepare o resumo de ' + today + ' em America/Sao_Paulo. Use os limites locais do dia com fuso em start e end.',
       'Consulte list_charges nesse intervalo e separe por estado. Para valores por tipo de movimentação, use transaction_insights. Se complete for false, continue em nextSkip ou sinalize o resultado parcial.',
-      'Leia o saldo atual em woovi://accounts/' + alias + '/balance. Se o cliente só oferecer ferramentas, use get_balance e indique que o saldo pode vir do cache.',
+      'Leia o saldo atual em woovi://accounts/' + alias + '/balance. Com ferramentas, use get_balance com fresh: true para consultar o saldo atual.',
       'Evite contabilizar uma cobrança e o Pix correspondente como duas receitas.',
     ];
   }));
@@ -80,19 +81,21 @@ function registerPrompts(server: McpServer, accounts: Accounts) {
 function registerApiTools(server: McpServer, accounts: Accounts, tools: readonly ToolName[], production = false) {
   for (const name of tools) {
     const isRead = !name.startsWith('create_');
+    const sandboxBalance = !production && name === 'get_balance';
     server.registerTool(name, {
       description: production && name === 'get_balance' ? 'Consulta o saldo atual da conta de produção em centavos de real.' : catalog[name].description,
-      inputSchema: production ? schemas[name] : schemas[name].safeExtend({ account: accountParameter }),
-      outputSchema,
+      inputSchema: production ? schemas[name] : sandboxInputSchema(name),
+      outputSchema: sandboxBalance ? balanceOutputSchema : outputSchema,
       annotations: {
         readOnlyHint: isRead, destructiveHint: name === 'create_refund',
         idempotentHint: isRead, openWorldHint: true,
       },
     }, async (input: Record<string, unknown>): Promise<CallToolResult> => {
       try {
-        const { account: alias, ...parameters } = input;
-        const data = await accounts.clientFor(typeof alias === 'string' ? alias : undefined).call(name, parameters);
-        const result = outputSchema.parse({ data });
+        const { account, fresh, ...parameters } = input;
+        const alias = typeof account === 'string' ? account : accounts.defaultAlias;
+        const data = await accounts.clientFor(alias, { fresh: fresh === true }).call(name, parameters);
+        const result = sandboxBalance ? balanceOutputSchema.parse({ account: alias, data }) : outputSchema.parse({ data });
         return { structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] };
       } catch (error) {
         const failure = error instanceof WooviError
@@ -114,8 +117,11 @@ export function createProductionReadServer(client: WooviClient): McpServer {
 
 export function createServer(source: Accounts | Pick<WooviClient, 'call'>): McpServer {
   const accounts = source instanceof Accounts ? source : Accounts.fromClient(source);
+  const accountGuide = accounts.defaultAlias === undefined ? setupMessage : accounts.aliases().length > 1
+    ? 'Há várias contas. Se a conta pretendida for ambígua, use list_accounts e confirme qual alias consultar.'
+    : 'Consulte o saldo diretamente com get_balance e informe o alias retornado.';
   const server = new McpServer({ name: 'woovi-sandbox-mcp', version: '1.0.0' }, {
-    instructions: 'Gerencie cobranças Pix, clientes, reembolsos e conciliação no sandbox da Woovi. Os valores estão em centavos de real. Mantenha o mesmo alias de conta ao relacionar cobranças e transações pelos identificadores retornados.',
+    instructions: 'Gerencie cobranças Pix, clientes, reembolsos e conciliação no sandbox da Woovi. Os valores estão em centavos de real. Mantenha o mesmo alias de conta ao relacionar cobranças e transações pelos identificadores retornados. ' + accountGuide,
   });
   registerApiTools(server, accounts, Object.keys(catalog) as ToolName[]);
   server.registerTool('list_accounts', {

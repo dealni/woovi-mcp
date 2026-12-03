@@ -40,7 +40,7 @@ test('descobre as dez ferramentas, distingue leituras e escritas e executa cada 
     assert.equal(tool.annotations?.readOnlyHint, !name.startsWith('create_'));
     assert.equal(tool.annotations?.destructiveHint, name === 'create_refund');
     const result = await client.callTool({ name, arguments: example }, CallToolResultSchema);
-    assert.deepEqual(result.structuredContent, { data: { origem: name } });
+    assert.deepEqual(result.structuredContent, { ...(name === 'get_balance' && { account: 'default' }), data: { origem: name } });
     assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }]);
     assert.deepEqual(calls.at(-1), { name, args: example });
   }
@@ -58,6 +58,8 @@ test('rejeita valores, períodos, identificadores e campos incorretos antes de c
     ['get_transactions', { start: '01/12/2026' }],
     ['list_customers', { limit: 101 }],
     ['get_balance', { token: 'indevido' }],
+    ['get_balance', { fresh: 'true' }],
+    ['get_customer', { id: 'cliente', fresh: true }],
   ];
   for (const [name, args] of invalid) {
     const result = await client.callTool({ name, arguments: args }, CallToolResultSchema);
@@ -186,4 +188,25 @@ test('publica o mesmo schema de conta antes e depois de configurar aliases', asy
   assert.deepEqual(await tools(empty), await tools(configured));
   const reference = 'woovi://docs/get_balance';
   assert.deepEqual((await jsonResource(empty, reference)).entrada, (await jsonResource(configured, reference)).entrada);
+});
+
+test('atualiza o saldo pela ferramenta e reutiliza o cache apenas no alias consultado', async t => {
+  function contador() {
+    let consultas = 0;
+    return { call: async (name: ToolName, args: Record<string, unknown>) => {
+      assert.equal(name, 'get_balance');
+      assert.deepEqual(args, {});
+      return { consultas: ++consultas };
+    } };
+  }
+  const accounts = new Accounts(new Map([['loja', contador()], ['filial', contador()]]), 'loja');
+  const client = await connect(t, accounts);
+  const saldo = async (args: Record<string, unknown>) =>
+    (await client.callTool({ name: 'get_balance', arguments: args }, CallToolResultSchema)).structuredContent;
+  assert.deepEqual(await saldo({}), { account: 'loja', data: { consultas: 1 } });
+  assert.deepEqual(await saldo({ account: 'filial' }), { account: 'filial', data: { consultas: 1 } });
+  assert.deepEqual(await saldo({ fresh: true }), { account: 'loja', data: { consultas: 2 } });
+  assert.deepEqual(await saldo({}), { account: 'loja', data: { consultas: 2 } });
+  assert.deepEqual(await saldo({ account: 'filial' }), { account: 'filial', data: { consultas: 1 } });
+  assert.equal((await jsonResource(client, 'woovi://docs/get_balance')).entrada.properties.fresh.type, 'boolean');
 });

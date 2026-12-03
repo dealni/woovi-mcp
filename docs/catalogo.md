@@ -17,7 +17,7 @@ As saídas de exemplo mostram o objeto em `structuredContent.data`. O servidor t
 | `create_refund` | Solicita um reembolso parcial ou integral da cobrança paga. | `{"chargeCorrelationID":"pedido-42","correlationID":"devolucao-42","value":500}` | `{"refund":{"correlationID":"devolucao-42","value":500,"status":"IN_PROCESSING"}}` |
 | `get_refund` | Consulta por referência de reembolso. Incluir a cobrança original permite verificar o estado pela lista de reembolsos da cobrança. | `{"id":"devolucao-42","chargeCorrelationID":"pedido-42"}` | `{"refund":{"correlationID":"devolucao-42","value":500,"status":"CONFIRMED"}}` |
 
-O servidor pode reutilizar a resposta de `get_customer` e `get_balance` durante o TTL configurado. Os recursos de saldo fazem uma leitura direta a cada acesso.
+Na resposta de `get_balance`, o campo `account` identifica o alias consultado ao lado de `data`. Use `{"fresh":true}` para atualizar o saldo diretamente na Woovi. O servidor pode reutilizar a resposta de `get_customer` e `get_balance` durante o TTL configurado. Os recursos de saldo fazem uma leitura direta a cada acesso.
 
 Em `list_charges` e `get_transactions`, informe `start` e `end` em RFC 3339 com fuso, por exemplo `2026-12-01T00:00:00-03:00`. Quando `pageInfo.hasNextPage` for verdadeiro, solicite a página seguinte com `skip = pageInfo.skip + pageInfo.limit`. Em `list_customers`, siga a paginação mesmo que os registros da página atual não correspondam à busca.
 

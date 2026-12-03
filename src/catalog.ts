@@ -37,7 +37,7 @@ export const catalog = {
     endpoint: 'GET /api/v1/transaction', example: { charge: 'pedido-42', type: 'PAYMENT', limit: 10 },
   },
   get_balance: {
-    description: 'Consulta o saldo da conta padrão do sandbox em centavos de real. O resultado pode usar o cache configurado. Para uma leitura imediata, leia o recurso de saldo da conta.',
+    description: 'Consulta o saldo da conta selecionada em centavos e informa o alias em account. Com fresh: true, atualiza o saldo diretamente na Woovi. Sem alias, consulta a conta padrão.',
     endpoint: 'GET /api/v1/account', example: {},
   },
   create_refund: {

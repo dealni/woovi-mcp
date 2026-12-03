@@ -23,6 +23,16 @@ MCP_PORT=3931
 
 Depois de instalar as dependências e compilar o projeto, execute `npm run start:http`. O processo escuta somente em `127.0.0.1`. Para disponibilizá-lo a um assistente web, configure um proxy HTTPS na porta pública 443 que encaminhe `/mcp`, `/.well-known/oauth-protected-resource` (com e sem o sufixo `/mcp`), `/events` e `/webhooks/woovi/<alias>` ao processo, com transmissão imediata das respostas SSE. Com o login local, encaminhe o hostname inteiro ao serviço para incluir a descoberta do emissor, o consentimento e os endpoints OAuth. Preserve os cabeçalhos `Host` com o domínio público e `Authorization`. As chamadas ao MCP dos assistentes são servidor a servidor. Em `/mcp`, `/events` e na tela de consentimento, o servidor aceita a própria origem pública. O navegador pode descobrir os metadados OAuth, registrar o cliente e trocar o código a partir da origem do assistente. [OAuth para clientes de navegador](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.6)
 
+Após configurar o proxy, execute a sonda na raiz do projeto, usando o endereço de `MCP_PUBLIC_URL`.
+
+```sh
+node infra/smoke.mjs https://pix.seudominio.com.br/mcp
+```
+
+A sonda confere a descoberta OAuth, o escopo do sandbox e a exigência de autenticação e de `Cache-Control: no-store` nas chamadas anônimas a `/mcp` e `/events`. O login é verificado na etapa de conexão do assistente.
+
+### Investigar uma falha da sonda
+
 ```sh
 curl -i https://pix.seudominio.com.br/mcp
 curl -s https://pix.seudominio.com.br/.well-known/oauth-protected-resource/mcp

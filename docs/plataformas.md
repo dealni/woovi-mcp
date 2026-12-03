@@ -2,7 +2,7 @@
 
 ## Usar o serviço publicado
 
-Os plugins usam o mesmo servidor que está na VPS. Você só precisa do cliente e da senha do operador para autorizar a conexão no navegador. Depois de conectar, peça **“Liste minhas contas de teste da Woovi”**. Uma resposta vazia de `list_accounts` confirma que a conexão funciona e a instância ainda aguarda uma conta de sandbox.
+Os plugins usam o mesmo servidor que está na VPS. Você só precisa do cliente e da senha do operador para autorizar a conexão no navegador. Depois de conectar, peça **“Qual é o saldo da minha conta de teste?”**. Com uma conta, a ferramenta informa o saldo e o alias. Se houver várias, indique a desejada. O erro `WOOVI_NOT_CONFIGURED` indica que a instância ainda aguarda uma conta.
 
 ### Codex
 
@@ -50,11 +50,11 @@ https://woovi-mcp.diogovieira.com.br/mcp
 
 | Plataforma | Onde configurar | Como conferir |
 | --- | --- | --- |
-| ChatGPT | Se **Woovi Sandbox** já estiver entre os plugins da sua conta, abra-o e conecte-se. Para cadastrar o servidor em um workspace Business, Enterprise ou Edu com permissão, abra **Plugins → + → Adicionar servidor MCP personalizado**, informe a URL, selecione OAuth e **Criar como plugin**. | Instale o plugin, mencione-o com `@` e peça a execução de `list_accounts`. [Guia da OpenAI](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
-| Claude na web | Em **Customize → Connectors**, adicione um conector web personalizado com a URL do MCP e conclua o login. Contas de equipe podem depender de cadastro por um administrador. A conexão da Anthropic usa HTTPS na porta 443. | Ative o conector na conversa e peça a execução de `list_accounts`. [Guia da Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
-| Google Gemini | Pelo computador, abra **Settings → Connected Apps → Custom apps**, informe a URL e siga a autorização. Caso seu provedor exija cliente pré-registrado, use **Advanced features**. O Google informa disponibilidade em inglês nos EUA, para conta pessoal de maior de 18 anos com histórico ativado. | Mencione o aplicativo com `@` e peça “List my Woovi sandbox accounts”. [Guia do Google](https://support.google.com/gemini/answer/17209137) |
+| ChatGPT | Se **Woovi Sandbox** já estiver entre os plugins da sua conta, abra-o e conecte-se. Para cadastrar o servidor em um workspace Business, Enterprise ou Edu com permissão, abra **Plugins → + → Adicionar servidor MCP personalizado**, informe a URL, selecione OAuth e **Criar como plugin**. | Instale o plugin, mencione-o com `@` e peça o saldo da conta de teste. [Guia da OpenAI](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
+| Claude na web | Em **Customize → Connectors**, adicione um conector web personalizado com a URL do MCP e conclua o login. Contas de equipe podem depender de cadastro por um administrador. A conexão da Anthropic usa HTTPS na porta 443. | Ative o conector na conversa e peça o saldo da conta de teste. [Guia da Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
+| Google Gemini | Pelo computador, abra **Settings → Connected Apps → Custom apps**, informe a URL e siga a autorização. Caso seu provedor exija cliente pré-registrado, use **Advanced features**. O Google informa disponibilidade em inglês nos EUA, para conta pessoal de maior de 18 anos com histórico ativado. | Mencione o aplicativo com `@` e peça “Show my Woovi sandbox balance”. [Guia do Google](https://support.google.com/gemini/answer/17209137) |
 
-Use a indicação de execução da ferramenta para conferir a conexão. Alguns clientes mostram apenas ferramentas nas conversas. O servidor também anuncia recursos e prompts a clientes MCP que os exibem. Se o operador adicionar uma conta, peça `list_accounts` novamente e use o alias retornado em `get_balance`.
+Use a indicação de execução da ferramenta para conferir a conexão. Alguns clientes mostram apenas ferramentas nas conversas. O servidor também anuncia recursos e prompts a clientes MCP que os exibem. Use `list_accounts` quando precisar escolher entre aliases.
 
 ## Executar o servidor no seu computador
 

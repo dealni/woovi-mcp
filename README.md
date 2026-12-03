@@ -4,7 +4,7 @@ Consulte o saldo de uma conta de teste da Woovi, crie cobranças Pix e acompanhe
 
 ## Conector publicado
 
-Instale o plugin no Codex, Claude Code ou Antigravity, ou adicione o conector HTTPS com OAuth no ChatGPT, Claude ou Gemini. Depois de autorizar com a senha do operador, peça “Liste minhas contas de teste da Woovi”. Selecione o alias retornado para consultar o saldo. [Instalação, URL e verificação por plataforma](docs/plataformas.md)
+Instale o plugin no Codex, Claude Code ou Antigravity, ou adicione o conector HTTPS com OAuth no ChatGPT, Claude ou Gemini. Depois de autorizar com a senha do operador, peça “Qual é o saldo da minha conta de teste?”. Com uma única conta, a resposta já inclui o alias e o saldo. Se houver várias, indique a conta desejada ou peça a lista para escolher. [Instalação, URL e verificação por plataforma](docs/plataformas.md)
 
 ## Experimente sem credenciais
 
@@ -41,7 +41,7 @@ O catálogo cobre dez operações de cobranças, clientes, transações, saldo e
 
 | O que fazer | Como usar |
 | --- | --- |
-| Selecionar conta e ajustar o cache | Use `list_accounts` e informe o alias em `account`. O cache de saldo e clientes tem TTL por conta e é invalidado após escritas e webhooks. [Contas e cache](docs/contas.md) |
+| Selecionar conta e ajustar o cache | Com várias contas, consulte os aliases com `list_accounts` e indique a desejada em `account`. O cache de saldo e clientes tem TTL por conta e é invalidado após escritas e webhooks. [Contas e cache](docs/contas.md) |
 | Compor consultas | Procure o cliente por nome com `list_customers`, passe o `correlationID` encontrado ao filtro `customer` de `list_charges` e use cada referência de cobrança no filtro `charge` de `transaction_insights`. Mantenha o mesmo alias e percorra as páginas. [Teste do fluxo completo](test/composicao.test.ts) |
 | Analisar e exportar | `transaction_insights` calcula contagens e totais por tipo. `export_transactions` entrega os registros em NDJSON por página e permite retomar pelo cursor retornado. [Análises e streaming](docs/analises.md) |
 | Acompanhar pagamentos | Cadastre o webhook assinado e use `watch_payment_events` pelo MCP ou assine `GET /events` via SSE. A conciliação após desconexão usa as consultas da API. [Webhooks e notificações](docs/webhooks.md) |
@@ -64,7 +64,7 @@ flowchart LR
   client -->|HTTPS e AppID| sandbox["Sandbox Woovi"]
 ```
 
-O cliente REST concentra autenticação, tradução de parâmetros e tratamento das respostas da Woovi. O catálogo MCP define o que o assistente pode pedir. As ferramentas de saldo e cadastro podem reaproveitar respostas durante o TTL. O recurso de saldo sempre consulta a API. A documentação e os prompts são locais. O transporte HTTP delega o login a um emissor OAuth e verifica o token antes de abrir o acesso ao catálogo. O AppID fica no processo do servidor.
+O cliente REST concentra autenticação, tradução de parâmetros e tratamento das respostas da Woovi. O catálogo MCP define o que o assistente pode pedir. As ferramentas de saldo e cadastro podem reaproveitar respostas durante o TTL. Para atualizar o saldo pela ferramenta, envie `fresh: true`. O recurso de saldo sempre consulta a API. A documentação e os prompts são locais. O transporte HTTP delega o login a um emissor OAuth e verifica o token antes de abrir o acesso ao catálogo. O AppID fica no processo do servidor.
 
 ## Desenvolvimento
 

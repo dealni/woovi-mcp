@@ -10,9 +10,9 @@ WOOVI_CACHE_TTL_SECONDS=30
 
 Use somente uma modalidade de credencial por processo. O alias começa com uma letra minúscula e pode incluir números, hífen e sublinhado, com até 40 caracteres. Cada alias corresponde a um AppID distinto. O servidor consulta a configuração ao iniciar. Para trocar uma credencial ou revogar uma conta, atualize os segredos no servidor e reinicie o processo.
 
-O parâmetro `account` seleciona a conta daquela chamada. Por exemplo, `get_balance` com `{"account":"filial"}` consulta a filial. Ao omitir o parâmetro, o servidor usa a conta padrão. Chamadas simultâneas podem consultar aliases distintos. O operador autenticado tem acesso às contas configuradas nessa instância.
+O parâmetro `account` seleciona a conta daquela chamada. Por exemplo, `get_balance` com `{"account":"filial"}` consulta a filial. Ao omitir o parâmetro, o servidor usa a conta padrão. A ferramenta de saldo inclui o alias consultado em `account`, ao lado de `data`. Com apenas uma conta, peça o saldo diretamente. Se houver várias e o pedido for ambíguo, consulte `list_accounts` e confirme qual usar. Chamadas simultâneas podem consultar aliases distintos. O operador autenticado tem acesso às contas configuradas nessa instância.
 
-As ferramentas `get_balance` e `get_customer` guardam respostas já mascaradas em memória por 30 segundos. `WOOVI_CACHE_TTL_SECONDS` aceita inteiros de 0 a 3600. Zero desativa o cache. Cada conta tem até 256 entradas. O recurso MCP de saldo faz uma leitura direta na Woovi. As outras consultas também vão direto ao provedor.
+As ferramentas `get_balance` e `get_customer` guardam respostas já mascaradas em memória por 30 segundos. `WOOVI_CACHE_TTL_SECONDS` aceita inteiros de 0 a 3600. Zero desativa o cache. Cada conta tem até 256 entradas. `get_balance` com `fresh: true` e os recursos MCP de saldo fazem uma leitura direta na Woovi e atualizam a entrada de saldo da conta. As outras consultas também vão direto ao provedor.
 
 Uma escrita ou um webhook validado invalida as entradas da conta correspondente. Se a gravação perder a confirmação, a próxima consulta volta à Woovi. Em instalação com múltiplos processos, cada processo tem seu próprio cache. Use uma instância para invalidação imediata por webhook ou desative o cache para eliminar a janela entre réplicas.
 

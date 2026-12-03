@@ -71,6 +71,14 @@ export const schemas = {
 
 export type ToolName = keyof typeof schemas;
 
+export function sandboxInputSchema(name: ToolName) {
+  if (name === 'get_balance') return schemas.get_balance.extend({
+    account: accountParameter,
+    fresh: z.boolean().optional().describe('Consulte agora na Woovi e atualize o saldo em cache desta conta.'),
+  });
+  return schemas[name].safeExtend({ account: accountParameter });
+}
+
 /** Mesma validação para chamadas ao MCP e para uso direto do cliente REST. */
 export function parseInput(name: ToolName, raw: unknown): Record<string, unknown> {
   return schemas[name].parse(raw);
